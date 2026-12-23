@@ -83,7 +83,7 @@ input,select{font-size:16px}
 .btn.danger{color:var(--acc)}
 .btn:disabled{opacity:.45;cursor:default}
 .tip{font-size:12.5px;color:var(--mute);margin:10px 0 0}
-#prof svg{display:block;width:100%}
+#prof>svg{display:block;width:100%}
 #prof .ax{font-size:10.5px;fill:var(--mute)}
 .plist{margin:8px 0 0;padding:0;list-style:none}
 .plist li{display:flex;justify-content:space-between;gap:10px;padding:6px 2px;border-top:1px solid var(--line);font-size:14px}
