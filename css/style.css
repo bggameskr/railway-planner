@@ -128,7 +128,12 @@ label.prow{cursor:pointer}
 .seg{display:flex;gap:4px;padding:4px;border-radius:12px;background:var(--chip);margin-top:6px}
 .seg button{flex:1;height:36px;border-radius:9px;font-size:14px;font-weight:600;color:var(--mute)}
 .seg button[aria-pressed=true]{background:var(--panel);color:var(--ink);box-shadow:0 1px 3px rgba(10,14,20,.18)}
-#list{min-height:44vh}
+.lwin{display:flex;flex-direction:column;height:70vh}
+.lwin>*{flex:none}
+.lwin>.lpane{flex:1 0 0;min-height:120px;overflow:auto;overscroll-behavior:contain;margin-top:10px;padding:2px 6px 8px;border:1px solid var(--line);border-radius:12px}
+.lpane>.tip{margin:8px 6px 4px}
+#mbox .lpane>h3{margin:14px 6px 4px}
+#mbox .lwin>h3{margin:8px 0 0}
 .frow{display:flex;align-items:center;gap:2px}
 .frow .prow{flex:1}
 .frow .ib svg{width:18px;height:18px;color:var(--mute)}

@@ -8,12 +8,13 @@ function download(name, text, type) {
   document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
 }
 function toGeoJSON(p) {
-  const folders = foldersOf(p), inFolder = l => folders.find(f => f.id === l.folder);
+  const names = kind => foldersOf(p, kind).map(f => f.name), lf = names('line'), sf = names('station');
+  const inFolder = o => { const f = foldersOf(p).find(f => f.id === o.folder); return f ? { folder: f.name } : {}; };
   return {
-    type: 'FeatureCollection', nimbyPlanner: { version: 1, name: p.name, view: p.view, ...(folders.length ? { folders: folders.map(f => f.name) } : {}) },
+    type: 'FeatureCollection', nimbyPlanner: { version: 1, name: p.name, view: p.view, ...(lf.length ? { folders: lf } : {}), ...(sf.length ? { stationFolders: sf } : {}) },
     features: [
-      ...p.lines.map(l => ({ type: 'Feature', properties: { kind: 'line', name: l.name, color: l.color, stroke: l.color, 'stroke-width': 4, length_m: Math.round(lineLen(l.pts)), ...(inFolder(l) ? { folder: inFolder(l).name } : {}) }, geometry: { type: 'LineString', coordinates: l.pts.map(q => [r5(q[1]), r5(q[0])]) } })),
-      ...p.stations.map(s => ({ type: 'Feature', properties: { kind: 'station', name: s.name, radius_m: CATCH_R, ...(popReady(s) ? { population_2_5km: s.pop } : {}) }, geometry: { type: 'Point', coordinates: [r5(s.lng), r5(s.lat)] } }))
+      ...p.lines.map(l => ({ type: 'Feature', properties: { kind: 'line', name: l.name, color: l.color, stroke: l.color, 'stroke-width': 4, length_m: Math.round(lineLen(l.pts)), ...inFolder(l) }, geometry: { type: 'LineString', coordinates: l.pts.map(q => [r5(q[1]), r5(q[0])]) } })),
+      ...p.stations.map(s => ({ type: 'Feature', properties: { kind: 'station', name: s.name, radius_m: CATCH_R, ...(popReady(s) ? { population_2_5km: s.pop } : {}), ...inFolder(s) }, geometry: { type: 'Point', coordinates: [r5(s.lng), r5(s.lat)] } }))
     ]
   };
 }
@@ -22,14 +23,16 @@ function fromGeoJSON(gj, fallback) {
   const meta = gj && gj.nimbyPlanner || {};
   const p = newPlan(String(meta.name || fallback || '불러온 계획').slice(0, 50));
   if (meta.view && isFinite(meta.view.lat) && isFinite(meta.view.lng) && isFinite(meta.view.z)) p.view = { lat: +meta.view.lat, lng: +meta.view.lng, z: clamp(+meta.view.z, 3, 19) };
-  const names = Array.isArray(meta.folders) ? [...new Set(meta.folders.filter(n => typeof n === 'string' && n).map(n => n.slice(0, 40)))] : [];
-  if (names.length) p.folders = names.map(name => ({ id: uid(), name }));
+  const mk = (names, kind) => !Array.isArray(names) ? [] : [...new Set(names.filter(n => typeof n === 'string' && n).map(n => n.slice(0, 40)))].map(name => ({ id: uid(), name, ...kind }));
+  const folders = [...mk(meta.folders), ...mk(meta.stationFolders, { kind: 'station' })];
+  if (folders.length) p.folders = folders;
+  const toFolder = (kind, pr) => { const f = foldersOf(p, kind).find(f => f.name === pr.folder); return f ? { folder: f.id } : {}; };
   const feats = gj.type === 'FeatureCollection' ? gj.features || [] : gj.type === 'Feature' ? [gj] : [];
   const addLine = (coords, pr) => {
     const pts = (coords || []).filter(okLL).map(c => [+c[1], +c[0]]);
     if (pts.length < 2) return;
-    const c = pr.color || pr.stroke, fo = foldersOf(p).find(f => f.name === pr.folder);
-    p.lines.push({ id: uid(), name: String(pr.name || (p.lines.length + 1) + '호선').slice(0, 40), color: okColor(c) ? c.toLowerCase() : COLORS[p.lines.length % COLORS.length], pts, ...(fo ? { folder: fo.id } : {}) });
+    const c = pr.color || pr.stroke;
+    p.lines.push({ id: uid(), name: String(pr.name || (p.lines.length + 1) + '호선').slice(0, 40), color: okColor(c) ? c.toLowerCase() : COLORS[p.lines.length % COLORS.length], pts, ...toFolder('line', pr) });
   };
   for (const f of feats) {
     const g = f && f.geometry, pr = (f && f.properties) || {};
@@ -37,7 +40,7 @@ function fromGeoJSON(gj, fallback) {
     if (g.type === 'LineString') addLine(g.coordinates, pr);
     else if (g.type === 'MultiLineString') (g.coordinates || []).forEach(c => addLine(c, pr));
     else if (g.type === 'Point' && okLL(g.coordinates)) {
-      const st = { id: uid(), name: String(pr.name || '역 ' + (p.stations.length + 1)).slice(0, 40), lat: +g.coordinates[1], lng: +g.coordinates[0] };
+      const st = { id: uid(), name: String(pr.name || '역 ' + (p.stations.length + 1)).slice(0, 40), lat: +g.coordinates[1], lng: +g.coordinates[0], ...toFolder('station', pr) };
       p.stations.push(st);
     }
   }
@@ -56,8 +59,8 @@ $('#file').addEventListener('change', async e => {
 const b64u = bytes => { let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
 const unb64u = str => { const s = atob(str.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((str.length + 3) % 4)); const u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; };
 async function encodePlan(p) {
-  const folders = foldersOf(p), fi = l => folders.findIndex(f => f.id === l.folder);
-  const json = JSON.stringify({ v: 1, n: p.name, w: p.view ? [p.view.lat, p.view.lng, p.view.z] : null, l: p.lines.map(l => [l.name, l.color, l.pts.map(q => [r5(q[0]), r5(q[1])]), ...(fi(l) >= 0 ? [fi(l)] : [])]), s: p.stations.map(s => [s.name, r5(s.lat), r5(s.lng)]), ...(folders.length ? { f: folders.map(f => f.name) } : {}) });
+  const lf = foldersOf(p, 'line'), sf = foldersOf(p, 'station'), at = (fs, o) => fs.findIndex(f => f.id === o.folder), names = fs => fs.map(f => f.name);
+  const json = JSON.stringify({ v: 1, n: p.name, w: p.view ? [p.view.lat, p.view.lng, p.view.z] : null, l: p.lines.map(l => [l.name, l.color, l.pts.map(q => [r5(q[0]), r5(q[1])]), ...(at(lf, l) >= 0 ? [at(lf, l)] : [])]), s: p.stations.map(s => [s.name, r5(s.lat), r5(s.lng), ...(at(sf, s) >= 0 ? [0, at(sf, s)] : [])]), ...(lf.length ? { f: names(lf) } : {}), ...(sf.length ? { g: names(sf) } : {}) }); // 역의 4번째 칸은 옛 링크의 반경 자리라 0으로 비워 둔다
   const raw = new TextEncoder().encode(json);
   if (window.CompressionStream) {
     try { const buf = await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer(); return 'z' + b64u(new Uint8Array(buf)); } catch {}
@@ -68,9 +71,9 @@ async function decodePlan(str) {
   let bytes = unb64u(str.slice(1));
   if (str[0] === 'z') bytes = new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
   const d = JSON.parse(new TextDecoder().decode(bytes));
-  const gj = { type: 'FeatureCollection', nimbyPlanner: { name: d.n, view: d.w ? { lat: d.w[0], lng: d.w[1], z: d.w[2] } : null, folders: d.f }, features: [
+  const gj = { type: 'FeatureCollection', nimbyPlanner: { name: d.n, view: d.w ? { lat: d.w[0], lng: d.w[1], z: d.w[2] } : null, folders: d.f, stationFolders: d.g }, features: [
     ...(d.l || []).map(l => ({ type: 'Feature', properties: { name: l[0], color: l[1], ...(d.f ? { folder: d.f[l[3]] } : {}) }, geometry: { type: 'LineString', coordinates: (l[2] || []).map(q => [q[1], q[0]]) } })),
-    ...(d.s || []).map(s => ({ type: 'Feature', properties: { name: s[0], ...(s[3] ? { radius_m: s[3], radius_custom: true } : {}) }, geometry: { type: 'Point', coordinates: [s[2], s[1]] } }))] };
+    ...(d.s || []).map(s => ({ type: 'Feature', properties: { name: s[0], ...(s[3] ? { radius_m: s[3], radius_custom: true } : {}), ...(d.g ? { folder: d.g[s[4]] } : {}) }, geometry: { type: 'Point', coordinates: [s[2], s[1]] } }))] };
   return fromGeoJSON(gj, '공유받은 계획');
 }
 async function copyText(t) {
