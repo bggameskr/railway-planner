@@ -1,0 +1,171 @@
+/* 내보내기·가져오기·공유 링크, 장소 검색, 내 위치, 단축키, 시작 */
+'use strict';
+
+/* export / import / share */
+const safeName = s => (s || 'plan').replace(/[\\/:*?"<>|#&'%]/g, '').replace(/\s+/g, ' ').trim().slice(0, 60) || 'plan';
+function download(name, text, type) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name;
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+}
+function toGeoJSON(p) {
+  return {
+    type: 'FeatureCollection', nimbyPlanner: { version: 1, name: p.name, view: p.view },
+    features: [
+      ...p.lines.map(l => ({ type: 'Feature', properties: { kind: 'line', name: l.name, color: l.color, stroke: l.color, 'stroke-width': 4, length_m: Math.round(lineLen(l.pts)) }, geometry: { type: 'LineString', coordinates: l.pts.map(q => [r5(q[1]), r5(q[0])]) } })),
+      ...p.stations.map(s => ({ type: 'Feature', properties: { kind: 'station', name: s.name, radius_m: CATCH_R, ...(popReady(s) ? { population_2_5km: s.pop } : {}) }, geometry: { type: 'Point', coordinates: [r5(s.lng), r5(s.lat)] } }))
+    ]
+  };
+}
+const okLL = c => Array.isArray(c) && isFinite(c[0]) && isFinite(c[1]) && Math.abs(c[1]) <= 90 && Math.abs(c[0]) <= 180;
+function fromGeoJSON(gj, fallback) {
+  const meta = gj && gj.nimbyPlanner || {};
+  const p = newPlan(String(meta.name || fallback || '불러온 계획').slice(0, 50));
+  if (meta.view && isFinite(meta.view.lat) && isFinite(meta.view.lng) && isFinite(meta.view.z)) p.view = { lat: +meta.view.lat, lng: +meta.view.lng, z: clamp(+meta.view.z, 3, 19) };
+  const feats = gj.type === 'FeatureCollection' ? gj.features || [] : gj.type === 'Feature' ? [gj] : [];
+  const addLine = (coords, pr) => {
+    const pts = (coords || []).filter(okLL).map(c => [+c[1], +c[0]]);
+    if (pts.length < 2) return;
+    const c = pr.color || pr.stroke;
+    p.lines.push({ id: uid(), name: String(pr.name || (p.lines.length + 1) + '호선').slice(0, 40), color: okColor(c) ? c.toLowerCase() : COLORS[p.lines.length % COLORS.length], pts });
+  };
+  for (const f of feats) {
+    const g = f && f.geometry, pr = (f && f.properties) || {};
+    if (!g) continue;
+    if (g.type === 'LineString') addLine(g.coordinates, pr);
+    else if (g.type === 'MultiLineString') (g.coordinates || []).forEach(c => addLine(c, pr));
+    else if (g.type === 'Point' && okLL(g.coordinates)) {
+      const st = { id: uid(), name: String(pr.name || '역 ' + (p.stations.length + 1)).slice(0, 40), lat: +g.coordinates[1], lng: +g.coordinates[0] };
+      p.stations.push(st);
+    }
+  }
+  return p;
+}
+function addImported(p) {
+  if (!p.lines.length && !p.stations.length) return toast('불러올 선로나 역이 없어요');
+  store.plans[p.id] = p; p.updated = Date.now(); switchPlan(p);
+  toast(`'${p.name}' 불러옴 · ${planStats(p)}`, 3500);
+}
+$('#file').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try { const p = fromGeoJSON(JSON.parse(await f.text()), f.name.replace(/\.(geo)?json$/i, '')); closeModal(); addImported(p); }
+  catch { toast('GeoJSON 파일을 읽지 못했어요'); }
+});
+const b64u = bytes => { let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+const unb64u = str => { const s = atob(str.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((str.length + 3) % 4)); const u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; };
+async function encodePlan(p) {
+  const json = JSON.stringify({ v: 1, n: p.name, w: p.view ? [p.view.lat, p.view.lng, p.view.z] : null, l: p.lines.map(l => [l.name, l.color, l.pts.map(q => [r5(q[0]), r5(q[1])])]), s: p.stations.map(s => [s.name, r5(s.lat), r5(s.lng)]) });
+  const raw = new TextEncoder().encode(json);
+  if (window.CompressionStream) {
+    try { const buf = await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer(); return 'z' + b64u(new Uint8Array(buf)); } catch {}
+  }
+  return 'j' + b64u(raw);
+}
+async function decodePlan(str) {
+  let bytes = unb64u(str.slice(1));
+  if (str[0] === 'z') bytes = new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+  const d = JSON.parse(new TextDecoder().decode(bytes));
+  const gj = { type: 'FeatureCollection', nimbyPlanner: { name: d.n, view: d.w ? { lat: d.w[0], lng: d.w[1], z: d.w[2] } : null }, features: [
+    ...(d.l || []).map(l => ({ type: 'Feature', properties: { name: l[0], color: l[1] }, geometry: { type: 'LineString', coordinates: (l[2] || []).map(q => [q[1], q[0]]) } })),
+    ...(d.s || []).map(s => ({ type: 'Feature', properties: { name: s[0], ...(s[3] ? { radius_m: s[3], radius_custom: true } : {}) }, geometry: { type: 'Point', coordinates: [s[2], s[1]] } }))] };
+  return fromGeoJSON(gj, '공유받은 계획');
+}
+async function copyText(t) {
+  try { await navigator.clipboard.writeText(t); return true; }
+  catch {
+    const ta = document.createElement('textarea'); ta.value = t; ta.style.cssText = 'position:fixed;opacity:0;top:0'; document.body.appendChild(ta); ta.select();
+    let ok = false; try { ok = document.execCommand('copy'); } catch {} ta.remove(); return ok;
+  }
+}
+async function shareLink() {
+  const url = shareURL || location.href.split('#')[0] + '#p=' + await encodePlan(plan);
+  if (navigator.share && matchMedia('(pointer:coarse)').matches) {
+    try { await navigator.share({ title: plan.name, text: `${plan.name} (${planStats(plan)})`, url }); return; } catch (err) { if (err && err.name === 'AbortError') return; }
+  }
+  const ok = await copyText(url);
+  mbox.innerHTML = mhead('링크로 보내기') + `<p class="tip" style="margin-top:0">${ok ? '링크를 복사했어요. ' : ''}이 링크를 다른 기기에서 열면 계획을 새 계획으로 불러올 수 있어요. 링크 길이 ${fmtInt(url.length)}자.</p><textarea class="copy" readonly>${esc(url)}</textarea><div class="acts"><button class="btn pri" data-act="copyagain">${ico('copy')}다시 복사</button><button class="btn" data-act="back">메뉴로</button></div>`;
+  mbox.querySelector('[data-act=back]').onclick = () => { mbox.innerHTML = menuHTML(); };
+}
+async function checkHash() {
+  const m = location.hash.match(/^#p=([A-Za-z0-9_-]+)$/);
+  if (!m) return;
+  history.replaceState(null, '', location.pathname + location.search);
+  try {
+    const p = await decodePlan(m[1]);
+    openModal(mhead('공유받은 계획') + `<p><b>${esc(p.name)}</b><br><span class="tip">${planStats(p)}</span></p><p class="tip">새 계획으로 추가돼요. 지금 계획은 그대로 남아요.</p><div class="acts"><button class="btn" data-act="mclose">무시</button><button class="btn pri" id="takeShared">${ico('down')}불러오기</button></div>`, '공유받은 계획');
+    $('#takeShared').onclick = () => { closeModal(); addImported(p); };
+  } catch { toast('공유 링크를 읽지 못했어요'); }
+}
+
+/* search */
+const q = $('#q'), results = $('#results');
+q.addEventListener('input', () => { $('#qClear').hidden = !q.value; });
+$('#qClear').addEventListener('click', () => { q.value = ''; $('#qClear').hidden = true; results.hidden = true; q.focus(); });
+$('#search').addEventListener('submit', async e => {
+  e.preventDefault();
+  const text = q.value.trim(); if (!text) return;
+  const ll = text.match(/^\s*(-?\d+(?:\.\d+)?)\s*[, ]\s*(-?\d+(?:\.\d+)?)\s*$/);
+  if (ll && Math.abs(+ll[1]) <= 90 && Math.abs(+ll[2]) <= 180) { map.setView([+ll[1], +ll[2]], Math.max(map.getZoom(), 14)); results.hidden = true; q.blur(); return; }
+  results.hidden = false; results.innerHTML = '<p class="tip" style="margin:8px">찾는 중…</p>';
+  try {
+    const r = await fetch('https://nominatim.openstreetmap.org/search?' + new URLSearchParams({ q: text, format: 'jsonv2', limit: 7, 'accept-language': 'ko,en' }));
+    const js = await r.json();
+    if (!js.length) { results.innerHTML = '<p class="tip" style="margin:8px">결과가 없어요. 다른 이름이나 영어로 찾아보세요.</p>'; return; }
+    results.innerHTML = js.map((x, i) => `<button data-i="${i}"><b>${esc(x.name || x.display_name.split(',')[0])}</b><small>${esc(x.display_name)}</small></button>`).join('');
+    results.onclick = ev => {
+      const b = ev.target.closest('[data-i]'); if (!b) return;
+      const x = js[+b.dataset.i], bb = (x.boundingbox || []).map(Number);
+      if (bb.length === 4 && bb.every(isFinite) && (bb[1] - bb[0] > .002 || bb[3] - bb[2] > .002)) map.fitBounds([[bb[0], bb[2]], [bb[1], bb[3]]], { maxZoom: 16 });
+      else map.setView([+x.lat, +x.lon], 16);
+      results.hidden = true; q.blur();
+    };
+  } catch { results.innerHTML = '<p class="tip" style="margin:8px">검색 서버에 연결하지 못했어요.</p>'; }
+});
+
+/* locate */
+let meMarker = null;
+$('#locBtn').addEventListener('click', () => {
+  if (!navigator.geolocation) return toast('이 브라우저는 위치를 지원하지 않아요');
+  toast('위치 찾는 중…', 8000);
+  navigator.geolocation.getCurrentPosition(p => {
+    const ll = [p.coords.latitude, p.coords.longitude];
+    if (meMarker) meMarker.remove();
+    meMarker = L.marker(ll, { interactive: false, keyboard: false, icon: L.divIcon({ className: 'hd', html: '<div class="me"></div>', iconSize: [16, 16] }) }).addTo(map);
+    map.setView(ll, Math.max(map.getZoom(), 14)); $('#toast').hidden = true;
+  }, () => toast('위치를 가져오지 못했어요. 브라우저 권한을 확인하세요.'), { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 });
+});
+
+/* keyboard */
+document.addEventListener('keydown', e => {
+  const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName);
+  if (e.key === 'Escape') {
+    if (!modal.hidden) return closeModal();
+    if (!results.hidden) { results.hidden = true; return; }
+    if (typing) return e.target.blur();
+    if (mode === 'line') return cancelDraft();
+    if (sel) { sel = null; renderAll(); }
+    return;
+  }
+  if (typing || !modal.hidden) return;
+  const k = e.key.toLowerCase();
+  if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
+  else if ((e.ctrlKey || e.metaKey) && k === 'y') { e.preventDefault(); redo(); }
+  else if (e.key === 'Enter' && mode === 'line') finishDraft();
+  else if ((e.key === 'Delete' || e.key === 'Backspace') && sel) {
+    e.preventDefault();
+    const act = sel.type === 'line' ? (sel.v != null ? 'delpt' : 'delline') : 'delst';
+    sheet.querySelector(`[data-act=${act}]`)?.click();
+  }
+  else if (!e.ctrlKey && !e.metaKey && !e.altKey && ['1', '2', '3'].includes(e.key)) setMode(['pan', 'station', 'line'][+e.key - 1]);
+});
+addEventListener('resize', debounce(() => {
+  if (!sel || sel.type !== 'line') return;
+  const l = getLine(sel.id), k = l && l.id + ':' + JSON.stringify(l.pts);
+  if (l && profCache.has(k)) showProfile(l, profCache.get(k));
+}, 200));
+
+/* boot */
+if (location.hash === '#debug') window.__nrp = { S, map, get sel() { return sel; }, repaintTerrain, paintTerrain, loadDem, get popClient() { return popClient; } };
+applyLayers();
+renderAll();
+checkHash();
+if (!plan.lines.length && !plan.stations.length && !location.hash) setTimeout(() => toast('아래 ‘선로’로 그리기 시작하세요. 지도를 길게 누르면 그 지점의 고도와 인구밀도가 보여요.', 6000), 600);

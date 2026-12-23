@@ -1,0 +1,82 @@
+/* 저장(localStorage), 레이어 설정, 되돌리기 기록 */
+'use strict';
+
+/* ---------- storage ---------- */
+const LS = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } }
+};
+const KEY_PLANS = 'nrplan.plans.v1', KEY_SET = 'nrplan.settings.v1';
+const DEFAULTS = {
+  base: { on: true, opacity: 1, gray: 0 },
+  terrain: { on: true, opacity: 0.5, mode: 'slope', slopeMax: 30, min: 0, max: 150, contour: 20, shade: 0.5 },
+  pop: { on: true, opacity: 0.8, max: 30000 },
+  catchment: { on: true },
+  ver: 4
+};
+function deepMerge(base, over) {
+  const o = { ...base };
+  if (over && typeof over === 'object') for (const k in base) {
+    if (!(k in over)) continue;
+    if (base[k] && typeof base[k] === 'object') o[k] = deepMerge(base[k], over[k]);
+    else if (typeof over[k] === typeof base[k]) o[k] = over[k];
+  }
+  return o;
+}
+const rawSet = LS.get(KEY_SET, {}) || {};
+const oldVer = rawSet.ver || 1;
+if (oldVer < 2) delete rawSet.catchment;                          // v2: 역세권 기본 2.5 km, 원 표시 켬
+if (oldVer < 3 && rawSet.terrain) rawSet.terrain.shade = 0.5;     // v3: 흑백 높이맵, 음영 50%
+const S = deepMerge(DEFAULTS, rawSet);
+if (oldVer < 4) { S.pop.opacity = DEFAULTS.pop.opacity; LS.set(KEY_SET, S); } // v4: 인구 불투명도 = 가장 밀집한 곳 기준
+const fmtR = m => m >= 1000 ? (m / 1000).toLocaleString('ko-KR', { maximumFractionDigits: 2 }) + ' km' : Math.round(m) + ' m';
+const CATCH_R = 2500; // 역세권 반경 (고정)
+const radiusOf = () => CATCH_R;
+const fmtPop = n => n >= 10000 ? (n / 10000).toFixed(n >= 100000 ? 0 : 1) + '만' : fmtInt(n);
+const stKey = s => r5(s.lat) + ',' + r5(s.lng);
+const popReady = s => !!s && s.popKey === stKey(s) && isFinite(s.pop);
+const saveSettings = debounce(() => LS.set(KEY_SET, S), 300);
+
+function newPlan(name) { return { id: uid(), name, updated: Date.now(), view: null, lines: [], stations: [] }; }
+let store = LS.get(KEY_PLANS, null);
+if (!store || typeof store.plans !== 'object' || !Object.keys(store.plans).length) {
+  const p = newPlan('내 철도망'); store = { current: p.id, plans: { [p.id]: p } };
+}
+let plan = store.plans[store.current] || Object.values(store.plans)[0];
+let warnedStorage = false;
+function persist() {
+  store.current = plan.id; store.plans[plan.id] = plan;
+  if (!LS.set(KEY_PLANS, store) && !warnedStorage) { warnedStorage = true; toast('이 브라우저에 저장할 수 없어요. 메뉴의 내보내기로 백업해 두세요.', 5000); }
+}
+function save() { plan.updated = Date.now(); persist(); }
+
+/* history */
+const hist = { undo: [], redo: [] };
+const snapshot = () => JSON.stringify({ lines: plan.lines, stations: plan.stations });
+function commit(before) {
+  if (before === snapshot()) { renderAll(); return; }
+  hist.undo.push(before); if (hist.undo.length > 150) hist.undo.shift();
+  hist.redo.length = 0; save(); renderAll();
+}
+function commitQuiet(before) {
+  if (before === snapshot()) return;
+  hist.undo.push(before); if (hist.undo.length > 150) hist.undo.shift();
+  hist.redo.length = 0; save(); renderLines(); renderStations(); updateUndo();
+}
+function restore(s) {
+  const d = JSON.parse(s); plan.lines = d.lines; plan.stations = d.stations;
+  if (sel && !(sel.type === 'line' ? getLine(sel.id) : getStation(sel.id))) sel = null;
+  if (sel && sel.type === 'line' && sel.v != null && sel.v >= getLine(sel.id).pts.length) sel.v = null;
+  save(); renderAll();
+}
+function undo() {
+  if (mode === 'line' && draft) { const base = draft.ext ? (getLine(draft.ext)?.pts.length || 0) : 0; if (draft.pts.length > base) { draft.pts.pop(); renderDraft(); renderSheet(); updateUndo(); } return; }
+  if (!hist.undo.length) return; hist.redo.push(snapshot()); restore(hist.undo.pop());
+}
+function redo() { if (mode === 'line' || !hist.redo.length) return; hist.undo.push(snapshot()); restore(hist.redo.pop()); }
+
+const getLine = id => plan.lines.find(l => l.id === id);
+const getStation = id => plan.stations.find(s => s.id === id);
+function nextColor() { const used = new Set(plan.lines.map(l => l.color)); return COLORS.find(c => !used.has(c)) || COLORS[plan.lines.length % COLORS.length]; }
+function nextLineName() { let n = plan.lines.length + 1; while (plan.lines.some(l => l.name === n + '호선')) n++; return n + '호선'; }
+function nextStationName() { let n = plan.stations.length + 1; while (plan.stations.some(s => s.name === '역 ' + n)) n++; return '역 ' + n; }

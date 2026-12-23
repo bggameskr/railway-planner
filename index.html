@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>철도망 계획 지도</title>
+<meta name="description" content="NIMBY Rails 철도망을 미리 계획하는 지도. OpenStreetMap, 높이맵, 인구밀도 위에 선로와 역을 그립니다.">
+<meta name="theme-color" content="#1c2025">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<div id="map" aria-label="지도"></div>
+
+<header id="top">
+  <form id="search" class="card" role="search">
+    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" style="color:var(--mute);flex:none"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+    <input id="q" type="search" placeholder="장소 검색 (예: 대전역, Osaka)" autocomplete="off" enterkeyhint="search" aria-label="장소 검색">
+    <button type="button" class="ib" id="qClear" hidden aria-label="검색어 지우기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+  </form>
+  <button id="menuBtn" class="ib card" aria-label="계획 메뉴"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+  <div id="results" class="card" hidden></div>
+</header>
+<div id="fabs">
+  <button class="ib" id="layersBtn" aria-label="지도 레이어"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="m12 3 9 5-9 5-9-5 9-5z"/><path d="m3 13 9 5 9-5"/></svg></button>
+  <div id="popLoad" class="card" hidden role="status" aria-label="인구밀도 불러오는 중"><span class="spin"></span>인구</div>
+  <button class="ib" id="locBtn" aria-label="내 위치"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
+</div>
+
+<nav id="bar" class="card" aria-label="그리기 도구">
+  <button class="tb" data-mode="pan" aria-pressed="true" title="이동·선택 (1)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M5 3l14 7-6 2-2 6z"/></svg><span>선택</span></button>
+  <button class="tb" data-mode="station" aria-pressed="false" title="역 놓기 (2)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/></svg><span>역</span></button>
+  <button class="tb" data-mode="line" aria-pressed="false" title="선로 그리기 (3)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18l6-8 5 4 7-9"/></svg><span>선로</span></button>
+  <span class="sep"></span>
+  <button class="tb" id="undo" disabled title="되돌리기 (Ctrl+Z)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg><span>되돌리기</span></button>
+  <button class="tb" id="redo" disabled title="다시 하기 (Ctrl+Shift+Z)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/></svg><span>다시</span></button>
+</nav>
+
+<section id="sheet" class="card" hidden aria-live="polite"></section>
+
+<div id="modal" hidden><div id="mbox" class="card" role="dialog" aria-modal="true"></div></div>
+<div id="toast" role="status" hidden></div>
+<input type="file" id="file" accept=".geojson,.json,application/geo+json,application/json" hidden>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="js/util.js"></script>
+<script src="js/store.js"></script>
+<script src="js/layers.js"></script>
+<script src="js/draw.js"></script>
+<script src="js/panels.js"></script>
+<script src="js/io.js"></script>
+</body>
+</html>
