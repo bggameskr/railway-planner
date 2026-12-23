@@ -52,7 +52,7 @@ function save() { plan.updated = Date.now(); persist(); }
 
 /* history */
 const hist = { undo: [], redo: [] };
-const snapshot = () => JSON.stringify({ lines: plan.lines, stations: plan.stations });
+const snapshot = () => JSON.stringify({ lines: plan.lines, stations: plan.stations, folders: plan.folders });
 function commit(before) {
   if (before === snapshot()) { renderAll(); return; }
   hist.undo.push(before); if (hist.undo.length > 150) hist.undo.shift();
@@ -65,9 +65,10 @@ function commitQuiet(before) {
 }
 function restore(s) {
   const d = JSON.parse(s); plan.lines = d.lines; plan.stations = d.stations;
+  if (d.folders) plan.folders = d.folders; else delete plan.folders;
   if (sel && !(sel.type === 'line' ? getLine(sel.id) : getStation(sel.id))) sel = null;
   if (sel && sel.type === 'line' && sel.v != null && sel.v >= getLine(sel.id).pts.length) sel.v = null;
-  save(); renderAll();
+  save(); renderAll(); refreshList();
 }
 function undo() {
   if (mode === 'line' && draft) { const base = draft.ext ? (getLine(draft.ext)?.pts.length || 0) : 0; if (draft.pts.length > base) { draft.pts.pop(); renderDraft(); renderSheet(); updateUndo(); } return; }
@@ -77,6 +78,15 @@ function redo() { if (mode === 'line' || !hist.redo.length) return; hist.undo.pu
 
 const getLine = id => plan.lines.find(l => l.id === id);
 const getStation = id => plan.stations.find(s => s.id === id);
+/* 선로 폴더: plan.folders [{ id, name }]와 선로의 folder(폴더 id). 둘 다 없을 수 있다. 접은 폴더는 plan.shut에 둔다(되돌리기 대상 아님). */
+const foldersOf = p => p.folders || [];
+const getFolder = id => foldersOf(plan).find(f => f.id === id);
+function setLineFolder(l, id) { if (getFolder(id)) l.folder = id; else delete l.folder; }
+function folderName(name, skip) {
+  const base = name.trim().slice(0, 40) || '새 폴더'; let n = base, i = 2;
+  while (foldersOf(plan).some(f => f !== skip && f.name === n)) n = base + ' ' + i++;
+  return n;
+}
 function nextColor() { const used = new Set(plan.lines.map(l => l.color)); return COLORS.find(c => !used.has(c)) || COLORS[plan.lines.length % COLORS.length]; }
 function nextLineName() { let n = plan.lines.length + 1; while (plan.lines.some(l => l.name === n + '호선')) n++; return n + '호선'; }
 function nextStationName() { let n = plan.stations.length + 1; while (plan.stations.some(s => s.name === '역 ' + n)) n++; return '역 ' + n; }

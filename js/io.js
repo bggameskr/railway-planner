@@ -1,4 +1,4 @@
-/* 내보내기·가져오기·공유 링크, 장소 검색, 내 위치, 단축키, 시작 */
+/* 내보내기·가져오기·공유 링크, 내 위치, 단축키, 시작 */
 'use strict';
 
 /* export / import / share */
@@ -8,10 +8,11 @@ function download(name, text, type) {
   document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
 }
 function toGeoJSON(p) {
+  const folders = foldersOf(p), inFolder = l => folders.find(f => f.id === l.folder);
   return {
-    type: 'FeatureCollection', nimbyPlanner: { version: 1, name: p.name, view: p.view },
+    type: 'FeatureCollection', nimbyPlanner: { version: 1, name: p.name, view: p.view, ...(folders.length ? { folders: folders.map(f => f.name) } : {}) },
     features: [
-      ...p.lines.map(l => ({ type: 'Feature', properties: { kind: 'line', name: l.name, color: l.color, stroke: l.color, 'stroke-width': 4, length_m: Math.round(lineLen(l.pts)) }, geometry: { type: 'LineString', coordinates: l.pts.map(q => [r5(q[1]), r5(q[0])]) } })),
+      ...p.lines.map(l => ({ type: 'Feature', properties: { kind: 'line', name: l.name, color: l.color, stroke: l.color, 'stroke-width': 4, length_m: Math.round(lineLen(l.pts)), ...(inFolder(l) ? { folder: inFolder(l).name } : {}) }, geometry: { type: 'LineString', coordinates: l.pts.map(q => [r5(q[1]), r5(q[0])]) } })),
       ...p.stations.map(s => ({ type: 'Feature', properties: { kind: 'station', name: s.name, radius_m: CATCH_R, ...(popReady(s) ? { population_2_5km: s.pop } : {}) }, geometry: { type: 'Point', coordinates: [r5(s.lng), r5(s.lat)] } }))
     ]
   };
@@ -21,12 +22,14 @@ function fromGeoJSON(gj, fallback) {
   const meta = gj && gj.nimbyPlanner || {};
   const p = newPlan(String(meta.name || fallback || '불러온 계획').slice(0, 50));
   if (meta.view && isFinite(meta.view.lat) && isFinite(meta.view.lng) && isFinite(meta.view.z)) p.view = { lat: +meta.view.lat, lng: +meta.view.lng, z: clamp(+meta.view.z, 3, 19) };
+  const names = Array.isArray(meta.folders) ? [...new Set(meta.folders.filter(n => typeof n === 'string' && n).map(n => n.slice(0, 40)))] : [];
+  if (names.length) p.folders = names.map(name => ({ id: uid(), name }));
   const feats = gj.type === 'FeatureCollection' ? gj.features || [] : gj.type === 'Feature' ? [gj] : [];
   const addLine = (coords, pr) => {
     const pts = (coords || []).filter(okLL).map(c => [+c[1], +c[0]]);
     if (pts.length < 2) return;
-    const c = pr.color || pr.stroke;
-    p.lines.push({ id: uid(), name: String(pr.name || (p.lines.length + 1) + '호선').slice(0, 40), color: okColor(c) ? c.toLowerCase() : COLORS[p.lines.length % COLORS.length], pts });
+    const c = pr.color || pr.stroke, fo = foldersOf(p).find(f => f.name === pr.folder);
+    p.lines.push({ id: uid(), name: String(pr.name || (p.lines.length + 1) + '호선').slice(0, 40), color: okColor(c) ? c.toLowerCase() : COLORS[p.lines.length % COLORS.length], pts, ...(fo ? { folder: fo.id } : {}) });
   };
   for (const f of feats) {
     const g = f && f.geometry, pr = (f && f.properties) || {};
@@ -53,7 +56,8 @@ $('#file').addEventListener('change', async e => {
 const b64u = bytes => { let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
 const unb64u = str => { const s = atob(str.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((str.length + 3) % 4)); const u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; };
 async function encodePlan(p) {
-  const json = JSON.stringify({ v: 1, n: p.name, w: p.view ? [p.view.lat, p.view.lng, p.view.z] : null, l: p.lines.map(l => [l.name, l.color, l.pts.map(q => [r5(q[0]), r5(q[1])])]), s: p.stations.map(s => [s.name, r5(s.lat), r5(s.lng)]) });
+  const folders = foldersOf(p), fi = l => folders.findIndex(f => f.id === l.folder);
+  const json = JSON.stringify({ v: 1, n: p.name, w: p.view ? [p.view.lat, p.view.lng, p.view.z] : null, l: p.lines.map(l => [l.name, l.color, l.pts.map(q => [r5(q[0]), r5(q[1])]), ...(fi(l) >= 0 ? [fi(l)] : [])]), s: p.stations.map(s => [s.name, r5(s.lat), r5(s.lng)]), ...(folders.length ? { f: folders.map(f => f.name) } : {}) });
   const raw = new TextEncoder().encode(json);
   if (window.CompressionStream) {
     try { const buf = await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer(); return 'z' + b64u(new Uint8Array(buf)); } catch {}
@@ -64,8 +68,8 @@ async function decodePlan(str) {
   let bytes = unb64u(str.slice(1));
   if (str[0] === 'z') bytes = new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
   const d = JSON.parse(new TextDecoder().decode(bytes));
-  const gj = { type: 'FeatureCollection', nimbyPlanner: { name: d.n, view: d.w ? { lat: d.w[0], lng: d.w[1], z: d.w[2] } : null }, features: [
-    ...(d.l || []).map(l => ({ type: 'Feature', properties: { name: l[0], color: l[1] }, geometry: { type: 'LineString', coordinates: (l[2] || []).map(q => [q[1], q[0]]) } })),
+  const gj = { type: 'FeatureCollection', nimbyPlanner: { name: d.n, view: d.w ? { lat: d.w[0], lng: d.w[1], z: d.w[2] } : null, folders: d.f }, features: [
+    ...(d.l || []).map(l => ({ type: 'Feature', properties: { name: l[0], color: l[1], ...(d.f ? { folder: d.f[l[3]] } : {}) }, geometry: { type: 'LineString', coordinates: (l[2] || []).map(q => [q[1], q[0]]) } })),
     ...(d.s || []).map(s => ({ type: 'Feature', properties: { name: s[0], ...(s[3] ? { radius_m: s[3], radius_custom: true } : {}) }, geometry: { type: 'Point', coordinates: [s[2], s[1]] } }))] };
   return fromGeoJSON(gj, '공유받은 계획');
 }
@@ -96,31 +100,6 @@ async function checkHash() {
   } catch { toast('공유 링크를 읽지 못했어요'); }
 }
 
-/* search */
-const q = $('#q'), results = $('#results');
-q.addEventListener('input', () => { $('#qClear').hidden = !q.value; });
-$('#qClear').addEventListener('click', () => { q.value = ''; $('#qClear').hidden = true; results.hidden = true; q.focus(); });
-$('#search').addEventListener('submit', async e => {
-  e.preventDefault();
-  const text = q.value.trim(); if (!text) return;
-  const ll = text.match(/^\s*(-?\d+(?:\.\d+)?)\s*[, ]\s*(-?\d+(?:\.\d+)?)\s*$/);
-  if (ll && Math.abs(+ll[1]) <= 90 && Math.abs(+ll[2]) <= 180) { map.setView([+ll[1], +ll[2]], Math.max(map.getZoom(), 14)); results.hidden = true; q.blur(); return; }
-  results.hidden = false; results.innerHTML = '<p class="tip" style="margin:8px">찾는 중…</p>';
-  try {
-    const r = await fetch('https://nominatim.openstreetmap.org/search?' + new URLSearchParams({ q: text, format: 'jsonv2', limit: 7, 'accept-language': 'ko,en' }));
-    const js = await r.json();
-    if (!js.length) { results.innerHTML = '<p class="tip" style="margin:8px">결과가 없어요. 다른 이름이나 영어로 찾아보세요.</p>'; return; }
-    results.innerHTML = js.map((x, i) => `<button data-i="${i}"><b>${esc(x.name || x.display_name.split(',')[0])}</b><small>${esc(x.display_name)}</small></button>`).join('');
-    results.onclick = ev => {
-      const b = ev.target.closest('[data-i]'); if (!b) return;
-      const x = js[+b.dataset.i], bb = (x.boundingbox || []).map(Number);
-      if (bb.length === 4 && bb.every(isFinite) && (bb[1] - bb[0] > .002 || bb[3] - bb[2] > .002)) map.fitBounds([[bb[0], bb[2]], [bb[1], bb[3]]], { maxZoom: 16 });
-      else map.setView([+x.lat, +x.lon], 16);
-      results.hidden = true; q.blur();
-    };
-  } catch { results.innerHTML = '<p class="tip" style="margin:8px">검색 서버에 연결하지 못했어요.</p>'; }
-});
-
 /* locate */
 let meMarker = null;
 $('#locBtn').addEventListener('click', () => {
@@ -139,7 +118,6 @@ document.addEventListener('keydown', e => {
   const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName);
   if (e.key === 'Escape') {
     if (!modal.hidden) return closeModal();
-    if (!results.hidden) { results.hidden = true; return; }
     if (typing) return e.target.blur();
     if (mode === 'line') return cancelDraft();
     if (sel) { sel = null; renderAll(); }

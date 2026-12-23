@@ -14,13 +14,8 @@
 <div id="map" aria-label="지도"></div>
 
 <header id="top">
-  <form id="search" class="card" role="search">
-    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" style="color:var(--mute);flex:none"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-    <input id="q" type="search" placeholder="장소 검색 (예: 대전역, Osaka)" autocomplete="off" enterkeyhint="search" aria-label="장소 검색">
-    <button type="button" class="ib" id="qClear" hidden aria-label="검색어 지우기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
-  </form>
+  <button id="listBtn" class="card"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4.5 6h.01M4.5 12h.01M4.5 18h.01" stroke-width="3"/></svg>선로·역 목록</button>
   <button id="menuBtn" class="ib card" aria-label="계획 메뉴"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
-  <div id="results" class="card" hidden></div>
 </header>
 <div id="fabs">
   <button class="ib" id="layersBtn" aria-label="지도 레이어"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="m12 3 9 5-9 5-9-5 9-5z"/><path d="m3 13 9 5 9-5"/></svg></button>
@@ -49,6 +44,7 @@
 <script src="js/layers.js"></script>
 <script src="js/draw.js"></script>
 <script src="js/panels.js"></script>
+<script src="js/list.js"></script>
 <script src="js/io.js"></script>
 </body>
 </html>

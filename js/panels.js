@@ -78,6 +78,7 @@ function renderSheet() {
     if (on.length) gaps = `<details><summary>역 목록 · 거리 · 인구 (${on.length}개 역)</summary><ul class="plist">${on.map((o, i) => `<li><span>${esc(o.s.name)} <small data-sp="${o.s.id}" style="color:var(--mute)">${popReady(o.s) ? fmtPop(o.s.pop) : '…'}</small></span><span>${i ? '+' + fmtKm(o.along - on[i - 1].along) + ' · ' : ''}${fmtKm(o.along)}</span></li>`).join('')}</ul></details>`;
     html = `<div class="hrow"><span class="dot" style="--c:${l.color}"></span><input id="nm" value="${esc(l.name)}" maxlength="40" aria-label="노선 이름"><button class="ib" data-act="close" aria-label="닫기">${ico('x')}</button></div>
       <div class="sw" role="group" aria-label="노선 색">${COLORS.map(c => `<button data-act="color" data-c="${c}" style="--c:${c}" aria-pressed="${c === l.color}" aria-label="색 ${c}"></button>`).join('')}</div>
+      ${foldersOf(plan).length ? `<label class="fld"><span>폴더</span><select id="lfold"><option value="">없음</option>${foldersOf(plan).map(f => `<option value="${esc(f.id)}"${f.id === l.folder ? ' selected' : ''}>${esc(f.name)}</option>`).join('')}</select></label>` : ''}
       <div class="stats"><div><b>${fmtKm(len)}</b><span>길이</span></div><div><b>${on.length}</b><span>지나는 역</span></div><div><b>${l.pts.length}</b><span>꺾임점</span></div></div>
       <div id="prof"><button class="btn" data-act="prof">${ico('chart')}고도 프로필·경사 보기</button></div>${gaps}
       <div class="acts">${sel.v != null ? `<button class="btn danger" data-act="delpt">${ico('trash')}선택한 점 지우기</button>` : ''}<button class="btn" data-act="extend">${ico('ext')}이어 그리기</button><button class="btn" data-act="reverse">${ico('rev')}방향 뒤집기</button><button class="btn" data-act="fit">${ico('fit')}전체 보기</button><button class="btn danger" data-act="delline">${ico('trash')}노선 삭제</button></div>
@@ -140,6 +141,7 @@ sheet.addEventListener('input', e => {
   if (sel.type === 'station') { const m = stationLayers.get(o.id)?.[0]; if (m) { m.unbindTooltip(); if (o.name) m.bindTooltip(stationLabel(o), { permanent: true, direction: 'right', offset: [9, 0], className: 'st-label' }); } }
 });
 sheet.addEventListener('change', e => {
+  if (e.target.id === 'lfold' && sel && sel.type === 'line') { const l = getLine(sel.id), b4 = snapshot(); if (l) { setLineFolder(l, e.target.value); commit(b4); } return; }
   if (e.target.id === 'nm' && nameBefore) { const b4 = nameBefore; nameBefore = null; commitQuiet(b4); }
 });
 sheet.addEventListener('keydown', e => { if (e.target.id === 'nm' && e.key === 'Enter') e.target.blur(); });
@@ -262,11 +264,8 @@ mbox.addEventListener('click', e => {
 function planStats(p) { return `노선 ${p.lines.length} · 역 ${p.stations.length}`; }
 function menuHTML() {
   const plans = Object.values(store.plans).sort((a, b) => b.updated - a.updated);
-  const total = plan.lines.reduce((s, l) => s + lineLen(l.pts), 0);
   return mhead('계획') +
     `<label class="fld"><span>이름</span><input type="text" id="pname" value="${esc(plan.name)}" maxlength="50"></label>
-    <h3>노선 <small style="color:var(--mute);font-weight:400">총 ${fmtKm(total)} · 역 ${plan.stations.length}개</small></h3>
-    ${plan.lines.length ? plan.lines.map(l => `<button class="prow" data-line="${l.id}"><span class="dot" style="--c:${l.color}"></span><span class="nm">${esc(l.name)}</span><small>${fmtKm(lineLen(l.pts))} · 역 ${stationsOnLine(l).length}</small></button>`).join('') : '<p class="tip" style="margin:0">아직 노선이 없어요. 아래 도구에서 선로를 골라 그려 보세요.</p>'}
     <h3>공유·백업</h3>
     <div class="acts" style="margin-top:0"><button class="btn" data-act="share">${ico('share')}링크로 보내기</button><button class="btn" data-act="export">${ico('down')}GeoJSON 저장</button><button class="btn" data-act="import">${ico('up')}파일 불러오기</button></div>
     <p class="tip">계획은 이 브라우저에 자동 저장돼요. 휴대폰에서 그린 걸 PC로 옮길 땐 링크로 보내거나 GeoJSON 파일을 쓰세요.</p>
@@ -290,8 +289,6 @@ function switchPlan(p) {
 }
 mbox.addEventListener('change', e => { if (e.target.id === 'pname') { plan.name = e.target.value.trim().slice(0, 50) || '이름 없는 계획'; save(); prepShare(); } });
 mbox.addEventListener('click', async e => {
-  const lb = e.target.closest('[data-line]');
-  if (lb) { const l = getLine(lb.dataset.line); closeModal(); if (l) { if (mode !== 'pan') setMode('pan'); sel = { type: 'line', id: l.id, v: null }; renderAll(); fitTo(l.pts); } return; }
   const pb = e.target.closest('[data-plan]');
   if (pb) { const p = store.plans[pb.dataset.plan]; if (p && p !== plan) { switchPlan(p); toast(`'${p.name}' 열림`); } closeModal(); return; }
   const a = e.target.closest('[data-act]'); if (!a) return;

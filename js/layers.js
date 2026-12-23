@@ -305,7 +305,7 @@ function refreshStationPop(id) {
     const e = $('#cpop'); if (e) e.textContent = popText(s);
     const r = sheet.querySelector('[data-act=cpop]'); if (r) r.hidden = !popFailed.has(id);
   }
-  for (const e of sheet.querySelectorAll(`[data-sp="${id}"]`)) e.textContent = popReady(s) ? fmtPop(s.pop) : '…';
+  for (const e of document.querySelectorAll(`[data-sp="${id}"]`)) e.textContent = popReady(s) ? fmtPop(s.pop) : '…';
 }
 
 function setLayerOn(layer, on) { if (on && !map.hasLayer(layer)) layer.addTo(map); else if (!on && map.hasLayer(layer)) map.removeLayer(layer); }

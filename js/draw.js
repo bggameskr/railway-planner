@@ -238,7 +238,6 @@ function onStationClick(s, e) {
   sel = { type: 'station', id: s.id }; renderAll();
 }
 map.on('click', e => {
-  $('#results').hidden = true;
   if (guardClick()) return;
   if (mode === 'line') addDraftPoint(snapLL(e.latlng).ll);
   else if (mode === 'station') addStation(e.latlng);
