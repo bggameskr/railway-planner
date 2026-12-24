@@ -78,16 +78,27 @@ function redo() { if (mode === 'line' || !hist.redo.length) return; hist.undo.pu
 
 const getLine = id => plan.lines.find(l => l.id === id);
 const getStation = id => plan.stations.find(s => s.id === id);
-/* 폴더: plan.folders [{ id, name, kind? }]와 선로·역의 folder(폴더 id). 모두 없을 수 있고, kind가 없으면 선로 폴더다.
+/* 폴더: plan.folders [{ id, name, kind?, parent? }]와 선로·역의 folder(폴더 id). 모두 없을 수 있고, kind가 없으면 선로 폴더, parent(상위 폴더 id)가 없으면 맨 위 폴더다.
    접은 폴더는 plan.shut에 둔다(되돌리기 대상 아님). */
 const kindOf = f => f.kind === 'station' ? 'station' : 'line';
 const foldersOf = (p, kind) => (p.folders || []).filter(f => !kind || kindOf(f) === kind);
 const getFolder = id => foldersOf(plan).find(f => f.id === id);
+const parentOf = (p, f) => foldersOf(p, kindOf(f)).find(g => g.id === f.parent);
+const childFolders = (p, kind, up) => foldersOf(p, kind).filter(f => parentOf(p, f)?.id === up); // up이 없으면 맨 위 폴더들
+const folderTree = (p, kind, up) => childFolders(p, kind, up).flatMap(f => [f, ...folderTree(p, kind, f.id)]); // 상위 폴더가 늘 하위보다 먼저 나온다
+const folderPath = f => { const up = parentOf(plan, f); return (up ? folderPath(up) + ' › ' : '') + f.name; };
 function setFolder(o, id) { if (getFolder(id)) o.folder = id; else delete o.folder; }
-function folderName(name, kind, skip) {
+/* 같은 상위 폴더 안에서 겹치지 않는 이름 */
+function folderName(name, kind, up, skip) {
   const base = name.trim().slice(0, 40) || '새 폴더'; let n = base, i = 2;
-  while (foldersOf(plan, kind).some(f => f !== skip && f.name === n)) n = base + ' ' + i++;
+  while (childFolders(plan, kind, up).some(f => f !== skip && f.name === n)) n = base + ' ' + i++;
   return n;
+}
+/* 상위 폴더 바꾸기. 자기 자신이나 자기 하위 폴더 안으로는 넣지 않는다 */
+const parentChoices = f => { const own = folderTree(plan, kindOf(f), f.id); return folderTree(plan, kindOf(f)).filter(g => g !== f && !own.includes(g)); };
+function setParent(f, id) {
+  if (parentChoices(f).some(g => g.id === id)) f.parent = id; else { id = undefined; delete f.parent; }
+  f.name = folderName(f.name, kindOf(f), id, f);
 }
 function nextColor() { const used = new Set(plan.lines.map(l => l.color)); return COLORS.find(c => !used.has(c)) || COLORS[plan.lines.length % COLORS.length]; }
 function nextLineName() { let n = plan.lines.length + 1; while (plan.lines.some(l => l.name === n + '호선')) n++; return n + '호선'; }

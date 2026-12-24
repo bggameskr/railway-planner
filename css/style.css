@@ -140,6 +140,8 @@ label.prow{cursor:pointer}
 .chev{display:grid;color:var(--mute);transition:transform .15s}
 [aria-expanded=true]>.chev{transform:rotate(90deg)}
 .fbody{margin-left:14px;padding-left:8px;border-left:2px solid var(--line)}
+.fbody .fbody{margin-left:8px;padding-left:6px}
+label.prow small{max-width:55%;overflow:hidden;text-overflow:ellipsis}
 .stl{flex:1;display:flex;flex-wrap:wrap;align-items:center;gap:3px 5px}
 .prow .stl .nm{flex:0 1 auto;max-width:100%;margin-right:3px}
 .ltag{max-width:100%;padding:1px 7px;border-radius:6px;font-size:12px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

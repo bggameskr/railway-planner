@@ -66,8 +66,8 @@ function linesAtStation(s) { return plan.lines.filter(l => onLine(l, s)); }
 /* ---------- sheet ---------- */
 const sheet = $('#sheet');
 function folderSelect(kind, o) {
-  const fs = foldersOf(plan, kind); if (!fs.length) return '';
-  return `<label class="fld"><span>폴더</span><select id="ofold"><option value="">없음</option>${fs.map(f => `<option value="${esc(f.id)}"${f.id === o.folder ? ' selected' : ''}>${esc(f.name)}</option>`).join('')}</select></label>`;
+  const fs = folderTree(plan, kind); if (!fs.length) return '';
+  return `<label class="fld"><span>폴더</span><select id="ofold"><option value="">없음</option>${fs.map(f => `<option value="${esc(f.id)}"${f.id === o.folder ? ' selected' : ''}>${esc(folderPath(f))}</option>`).join('')}</select></label>`;
 }
 function renderSheet() {
   let html = '';

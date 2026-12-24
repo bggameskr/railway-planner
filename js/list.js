@@ -18,11 +18,13 @@ function stationRow(s) {
 function rowsHTML(kind) {
   const items = itemsOf(kind), folders = foldersOf(plan, kind), loose = items.filter(o => !getFolder(o.folder)), shut = plan.shut || [];
   const row = kind === 'line' ? lineRow : stationRow, sum = ls => fmtKm(ls.reduce((s, l) => s + lineLen(l.pts), 0));
-  const groups = folders.map(f => {
-    const os = items.filter(o => o.folder === f.id), open = !shut.includes(f.id);
-    return `<div class="frow"><button class="prow" data-fold="${esc(f.id)}" aria-expanded="${open}"><span class="chev">${ico('chev')}</span>${ico('folder')}<span class="nm">${esc(f.name)}</span><small>${!os.length ? '비어 있음' : `${os.length}개` + (kind === 'line' ? ` · ${sum(os)}` : '')}</small></button><button class="ib" data-act="fedit" data-folder="${esc(f.id)}" aria-label="${esc(f.name)} 폴더 편집">${ico('edit')}</button></div>
-      ${open && os.length ? `<div class="fbody">${os.map(row).join('')}</div>` : ''}`;
-  }).join('');
+  const group = f => {
+    const subs = childFolders(plan, kind, f.id), own = items.filter(o => o.folder === f.id), open = !shut.includes(f.id);
+    const ids = new Set([f, ...folderTree(plan, kind, f.id)].map(g => g.id)), all = items.filter(o => ids.has(o.folder)); // 하위 폴더에 든 것까지 센다
+    return `<div class="frow"><button class="prow" data-fold="${esc(f.id)}" aria-expanded="${open}"><span class="chev">${ico('chev')}</span>${ico('folder')}<span class="nm">${esc(f.name)}</span><small>${!all.length ? '비어 있음' : `${all.length}개` + (kind === 'line' ? ` · ${sum(all)}` : '')}</small></button><button class="ib" data-act="fedit" data-folder="${esc(f.id)}" aria-label="${esc(f.name)} 폴더 편집">${ico('edit')}</button></div>
+      ${open && (subs.length || own.length) ? `<div class="fbody">${subs.map(group).join('')}${own.map(row).join('')}</div>` : ''}`;
+  };
+  const groups = childFolders(plan, kind).map(group).join('');
   const tip = !items.length ? `아직 ${KIND[kind]}${kind === 'line' ? '가' : '이'} 없어요. 아래 도구에서 ${kind === 'line' ? '선로를 골라 그려' : '역을 골라 놓아'} 보세요.` : kind === 'line' ? `총 ${sum(items)}` : '이름순 · 반경 2.5 km 인구';
   return `<p class="tip">${tip}</p>${groups}${folders.length && loose.length ? '<h3>폴더 없음</h3>' : ''}${loose.map(row).join('')}`;
 }
@@ -32,13 +34,14 @@ function listHTML() {
     rowsHTML(listTab), `<div class="acts"><button class="btn" data-act="fnew">${ico('plus')}새 폴더</button></div>`, ' id="list"');
 }
 function folderHTML(f) {
-  const kind = kindOf(f), items = itemsOf(kind);
-  const row = o => { const g = getFolder(o.folder); return `<label class="prow"><input type="checkbox" data-pick="${esc(o.id)}"${g === f ? ' checked' : ''}><span class="dot${kind === 'line' ? `" style="--c:${o.color}` : ' st'}"></span><span class="nm">${esc(o.name) || '(이름 없음)'}</span><small>${g && g !== f ? esc(g.name) + '에 있음' : ''}</small></label>`; };
+  const kind = kindOf(f), items = itemsOf(kind), ups = parentChoices(f);
+  const row = o => { const g = getFolder(o.folder); return `<label class="prow"><input type="checkbox" data-pick="${esc(o.id)}"${g === f ? ' checked' : ''}><span class="dot${kind === 'line' ? `" style="--c:${o.color}` : ' st'}"></span><span class="nm">${esc(o.name) || '(이름 없음)'}</span><small>${g && g !== f ? esc(folderPath(g)) + '에 있음' : ''}</small></label>`; };
   return lwin(mhead(`${KIND[kind]} 폴더 편집`) + `<label class="fld"><span>이름</span><input type="text" id="fname" data-folder="${esc(f.id)}" value="${esc(f.name)}" maxlength="40" enterkeyhint="done"></label>
+    ${ups.length ? `<label class="fld"><span>상위 폴더</span><select id="fup"><option value="">없음</option>${ups.map(g => `<option value="${esc(g.id)}"${g.id === f.parent ? ' selected' : ''}>${esc(folderPath(g))}</option>`).join('')}</select></label>` : ''}
     <h3>넣을 ${KIND[kind]}</h3>`,
     items.length ? items.map(row).join('') : `<p class="tip">아직 ${KIND[kind]}${kind === 'line' ? '가' : '이'} 없어요.</p>`,
     `<div class="acts"><button class="btn" data-act="flist">목록으로</button><button class="btn danger" data-act="fdel" data-folder="${esc(f.id)}">${ico('trash')}폴더 삭제</button></div>
-    <p class="tip">폴더를 삭제해도 ${kind === 'line' ? '선로는' : '역은'} 그대로 남아요.</p>`);
+    <p class="tip">폴더를 삭제해도 안에 있던 ${KIND[kind]}${kind === 'line' ? '와' : '과'} 폴더는 ${parentOf(plan, f) ? '상위 폴더에' : '그대로'} 남아요.</p>`);
 }
 function keepTop() { const p = $('#list'); if (p) listTop[listTab] = p.scrollTop; }
 function showList() { mbox.innerHTML = listHTML(); $('#list').scrollTop = listTop[listTab]; }
@@ -73,9 +76,10 @@ mbox.addEventListener('click', e => {
     mbox.innerHTML = folderHTML(nf); $('#fname').select();
   }
   else if (act === 'fdel' && f) {
-    const b4 = snapshot();
-    for (const o of [...plan.lines, ...plan.stations]) if (o.folder === f.id) delete o.folder;
+    const b4 = snapshot(), up = parentOf(plan, f)?.id, subs = childFolders(plan, kindOf(f), f.id);
+    for (const o of [...plan.lines, ...plan.stations]) if (o.folder === f.id) setFolder(o, up);
     plan.folders = plan.folders.filter(x => x !== f);
+    for (const g of subs) setParent(g, up);
     if (plan.shut) plan.shut = plan.shut.filter(x => x !== f.id);
     commit(b4); showList();
     toast(`'${f.name}' 폴더 삭제됨`, 4000, mode !== 'line'); // 그리는 중에는 되돌리기가 마지막 점을 지운다
@@ -85,7 +89,11 @@ mbox.addEventListener('change', e => {
   const t = e.target;
   if (t.id === 'fname') {
     const f = getFolder(t.dataset.folder); if (!f) return;
-    const b4 = snapshot(); f.name = t.value = folderName(t.value, kindOf(f), f); commit(b4);
+    const b4 = snapshot(); f.name = t.value = folderName(t.value, kindOf(f), parentOf(plan, f)?.id, f); commit(b4);
+  } else if (t.id === 'fup') {
+    const f = getFolder($('#fname').dataset.folder); if (!f) return;
+    const b4 = snapshot(); setParent(f, t.value); commit(b4);
+    mbox.innerHTML = folderHTML(f); $('#fup').focus();
   } else if (t.dataset.pick) {
     const f = getFolder($('#fname').dataset.folder); if (!f) return;
     const o = kindOf(f) === 'line' ? getLine(t.dataset.pick) : getStation(t.dataset.pick), b4 = snapshot(); if (!o) return;
