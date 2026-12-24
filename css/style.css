@@ -140,8 +140,9 @@ label.prow{cursor:pointer}
 .chev{display:grid;color:var(--mute);transition:transform .15s}
 [aria-expanded=true]>.chev{transform:rotate(90deg)}
 .fbody{margin-left:14px;padding-left:8px;border-left:2px solid var(--line)}
-.dots{display:flex;gap:3px;flex:none}
-.dots .dot{width:10px;height:10px}
+.stl{flex:1;display:flex;flex-wrap:wrap;align-items:center;gap:3px 5px}
+.prow .stl .nm{flex:0 1 auto;max-width:100%;margin-right:3px}
+.ltag{max-width:100%;padding:1px 7px;border-radius:6px;font-size:12px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 textarea.copy{width:100%;height:90px;border:1px solid var(--line);border-radius:10px;background:var(--chip);padding:8px;font:12px/1.4 ui-monospace,monospace;color:var(--ink)}
 #toast{position:fixed;z-index:1200;top:calc(env(safe-area-inset-top) + 64px);left:50%;transform:translateX(-50%);max-width:min(92vw,460px);padding:10px 14px;border-radius:12px;background:#16191d;color:#fff;font-size:14px;box-shadow:var(--sh);display:flex;align-items:center;gap:12px}
 #toast button{color:#ff8a84;font-weight:700}

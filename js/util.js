@@ -10,6 +10,11 @@ const fmtInt = n => Math.round(n).toLocaleString('ko-KR');
 const fmtKm = m => m >= 1000 ? (m / 1000).toFixed(m >= 100000 ? 0 : m >= 10000 ? 1 : 2) + ' km' : Math.round(m) + ' m';
 const r5 = v => Math.round(v * 1e5) / 1e5;
 const okColor = c => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c);
+/* 노선 색 위에 얹을 글자색: 노랑처럼 밝은 색에만 검은 글자 */
+function inkOn(c) {
+  const [r, g, b] = [1, 3, 5].map(i => { const v = parseInt(c.slice(i, i + 2), 16) / 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; });
+  return .2126 * r + .7152 * g + .0722 * b > .3 ? '#16191d' : '#ffffff';
+}
 const debounce = (f, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => f(...a), ms); }; };
 const COLORS = ['#d6312b', '#1f6fd1', '#1e9e4a', '#f0a400', '#8a3fb8', '#0097a7', '#ef6c00', '#6d4c41', '#d81b77', '#546e7a'];
 const ICO = {

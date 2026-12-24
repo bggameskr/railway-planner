@@ -13,7 +13,7 @@ function lineRow(l) {
   return `<button class="prow" data-line="${esc(l.id)}"><span class="dot" style="--c:${l.color}"></span><span class="nm">${esc(l.name)}</span><small>${fmtKm(lineLen(l.pts))} · 역 ${plan.stations.filter(s => onLine(l, s)).length}</small></button>`;
 }
 function stationRow(s) {
-  return `<button class="prow" data-st="${esc(s.id)}"><span class="dot st"></span><span class="nm">${esc(s.name) || '(이름 없음)'}</span><span class="dots">${linesAtStation(s).map(l => `<span class="dot" style="--c:${l.color}" title="${esc(l.name)}"></span>`).join('')}</span><small data-sp="${esc(s.id)}">${popReady(s) ? fmtPop(s.pop) : '…'}</small></button>`;
+  return `<button class="prow" data-st="${esc(s.id)}"><span class="dot st"></span><span class="stl"><span class="nm">${esc(s.name) || '(이름 없음)'}</span>${linesAtStation(s).map(l => `<span class="ltag" style="background:${l.color};color:${inkOn(l.color)}">${esc(l.name)}</span>`).join('')}</span><small data-sp="${esc(s.id)}">${popReady(s) ? fmtPop(s.pop) : '…'}</small></button>`;
 }
 function rowsHTML(kind) {
   const items = itemsOf(kind), folders = foldersOf(plan, kind), loose = items.filter(o => !getFolder(o.folder)), shut = plan.shut || [];
