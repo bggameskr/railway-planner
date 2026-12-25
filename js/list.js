@@ -34,14 +34,16 @@ function listHTML() {
   return lwin(mhead('선로·역 목록') + `<div class="seg" role="group" aria-label="목록 종류">${tab('line')}${tab('station')}</div>`,
     rowsHTML(listTab), `<div class="acts"><button class="btn" data-act="fnew">${ico('plus')}새 폴더</button>${foldersOf(plan, listTab).length ? `<button class="btn" data-act="foldall">${anyOpen(listTab) ? '모두 접기' : '모두 펼치기'}</button>` : ''}</div>`, ' id="list"');
 }
-function folderHTML(f) {
+/* isNew: 아직 계획에 없는 폴더. '만들기'를 눌러야 입력한 내용으로 한 번에 만든다 */
+function folderHTML(f, isNew) {
   const kind = kindOf(f), items = itemsOf(kind), ups = parentChoices(f);
   const row = o => { const g = getFolder(o.folder); return `<label class="prow"><input type="checkbox" data-pick="${esc(o.id)}"${g === f ? ' checked' : ''}><span class="dot${kind === 'line' ? `" style="--c:${o.color}` : ' st'}"></span><span class="nm">${esc(o.name) || '(이름 없음)'}</span><small>${g && g !== f ? esc(folderPath(g)) + '에 있음' : ''}</small></label>`; };
-  return lwin(mhead(`${KIND[kind]} 폴더 편집`) + `<label class="fld"><span>이름</span><input type="text" id="fname" data-folder="${esc(f.id)}" value="${esc(f.name)}" maxlength="40" enterkeyhint="done"></label>
+  return lwin(mhead(`${KIND[kind]} 폴더 ${isNew ? '만들기' : '편집'}`) + `<label class="fld"><span>이름</span><input type="text" id="fname" data-folder="${esc(f.id)}" value="${esc(f.name)}" maxlength="40" enterkeyhint="done"></label>
     ${ups.length ? `<label class="fld"><span>상위 폴더</span><select id="fup"><option value="">없음</option>${ups.map(g => `<option value="${esc(g.id)}"${g.id === f.parent ? ' selected' : ''}>${esc(folderPath(g))}</option>`).join('')}</select></label>` : ''}
     <h3>넣을 ${KIND[kind]}</h3>`,
     items.length ? items.map(row).join('') : `<p class="tip">아직 ${KIND[kind]}${kind === 'line' ? '가' : '이'} 없어요.</p>`,
-    `<div class="acts"><button class="btn" data-act="flist">목록으로</button><button class="btn danger" data-act="fdel" data-folder="${esc(f.id)}">${ico('trash')}폴더 삭제</button></div>
+    isNew ? '<div class="acts"><button class="btn" data-act="flist">취소</button><button class="btn pri" data-act="fmake">만들기</button></div>'
+    : `<div class="acts"><button class="btn" data-act="flist">목록으로</button><button class="btn danger" data-act="fdel" data-folder="${esc(f.id)}">${ico('trash')}폴더 삭제</button></div>
     <p class="tip">폴더를 삭제해도 안에 있던 ${KIND[kind]}${kind === 'line' ? '와' : '과'} 폴더는 ${parentOf(plan, f) ? '상위 폴더에' : '그대로'} 남아요.</p>`);
 }
 function keepTop() { const p = $('#list'); if (p) listTop[listTab] = p.scrollTop; }
@@ -77,9 +79,15 @@ mbox.addEventListener('click', e => {
   }
   else if (act === 'fedit' && f) mbox.innerHTML = folderHTML(f);
   else if (act === 'fnew') {
-    const b4 = snapshot(), nf = { id: uid(), name: folderName('', listTab), ...(listTab === 'station' ? { kind: 'station' } : {}) };
-    plan.folders = [...foldersOf(plan), nf]; commit(b4);
-    mbox.innerHTML = folderHTML(nf); $('#fname').select();
+    mbox.innerHTML = folderHTML({ id: '', name: folderName('', listTab), ...(listTab === 'station' ? { kind: 'station' } : {}) }, true); $('#fname').select();
+  }
+  else if (act === 'fmake') {
+    const b4 = snapshot(), nf = { id: uid(), name: $('#fname').value, ...(listTab === 'station' ? { kind: 'station' } : {}) };
+    plan.folders = [...foldersOf(plan), nf]; setParent(nf, $('#fup')?.value);
+    for (const c of mbox.querySelectorAll('[data-pick]:checked')) { const o = listTab === 'line' ? getLine(c.dataset.pick) : getStation(c.dataset.pick); if (o) setFolder(o, nf.id); }
+    for (let g = nf; g = parentOf(plan, g);) if (plan.shut) plan.shut = plan.shut.filter(x => x !== g.id); // 접힌 폴더 안에 만들어도 보이게
+    commit(b4); showList();
+    const b = mbox.querySelector(`[data-fold="${CSS.escape(nf.id)}"]`); b.focus({ preventScroll: true }); b.scrollIntoView({ block: 'nearest' });
   }
   else if (act === 'fdel' && f) {
     const b4 = snapshot(), up = parentOf(plan, f)?.id, subs = childFolders(plan, kindOf(f), f.id);
