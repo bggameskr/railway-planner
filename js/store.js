@@ -88,6 +88,11 @@ const childFolders = (p, kind, up) => foldersOf(p, kind).filter(f => parentOf(p,
 const folderTree = (p, kind, up) => childFolders(p, kind, up).flatMap(f => [f, ...folderTree(p, kind, f.id)]); // 상위 폴더가 늘 하위보다 먼저 나온다
 const folderPath = f => { const up = parentOf(plan, f); return (up ? folderPath(up) + ' › ' : '') + f.name; };
 function setFolder(o, id) { if (getFolder(id)) o.folder = id; else delete o.folder; }
+/* 새 역이 들어갈 폴더: 마지막으로 놓은 역이 지금 든 폴더. plan.placed { id, folder }는 그 역이 지워져도 폴더를 기억한다(되돌리기 대상 아님) */
+function placeFolder() {
+  const p = plan.placed, s = p && plan.stations.find(x => x.id === p.id), f = p && getFolder(s ? s.folder : p.folder);
+  return f && kindOf(f) === 'station' ? f : undefined;
+}
 /* 같은 상위 폴더 안에서 겹치지 않는 이름 */
 function folderName(name, kind, up, skip) {
   const base = name.trim().slice(0, 40) || '새 폴더'; let n = base, i = 2;

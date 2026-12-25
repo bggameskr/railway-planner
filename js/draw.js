@@ -226,6 +226,7 @@ function addStation(latlng) {
   const b = snapshot(), ll = sn.ll;
   if (sn.kind === 'segment') sn.line.pts.splice(sn.i + 1, 0, [ll.lat, ll.lng]);
   const s = { id: uid(), name: nextStationName(), lat: ll.lat, lng: ll.lng };
+  setFolder(s, placeFolder()?.id); plan.placed = { id: s.id, folder: s.folder };
   plan.stations.push(s); sel = { type: 'station', id: s.id }; commit(b);
 }
 function onLineClick(l, e) {

@@ -65,10 +65,11 @@ function linesAtStation(s) { return plan.lines.filter(l => onLine(l, s)); }
 
 /* ---------- sheet ---------- */
 const sheet = $('#sheet');
-function folderSelect(kind, o) {
-  const fs = folderTree(plan, kind); if (!fs.length) return '';
-  return `<label class="fld"><span>폴더</span><select id="ofold"><option value="">없음</option>${fs.map(f => `<option value="${esc(f.id)}"${f.id === o.folder ? ' selected' : ''}>${esc(folderPath(f))}</option>`).join('')}</select></label>`;
+/* 폴더를 고르는 칸. 누르면 list.js의 pickFolder가 접을 수 있는 폴더 목록을 연다 */
+function folderField(label, id, folder) {
+  return `<div class="fld"><span>${label}</span><button class="fpick" id="${id}" data-value="${folder ? esc(folder.id) : ''}" aria-label="${label} 고르기: ${folder ? esc(folderPath(folder)) : '없음'}"><span>${folder ? esc(folderPath(folder)) : '없음'}</span>${ico('chev')}</button></div>`;
 }
+const folderRow = (kind, o) => foldersOf(plan, kind).length ? folderField('폴더', 'ofold', getFolder(o.folder)) : '';
 function renderSheet() {
   let html = '';
   if (mode === 'line' && draft) {
@@ -82,7 +83,7 @@ function renderSheet() {
     if (on.length) gaps = `<details><summary>역 목록 · 거리 · 인구 (${on.length}개 역)</summary><ul class="plist">${on.map((o, i) => `<li><span>${esc(o.s.name)} <small data-sp="${o.s.id}" style="color:var(--mute)">${popReady(o.s) ? fmtPop(o.s.pop) : '…'}</small></span><span>${i ? '+' + fmtKm(o.along - on[i - 1].along) + ' · ' : ''}${fmtKm(o.along)}</span></li>`).join('')}</ul></details>`;
     html = `<div class="hrow"><span class="dot" style="--c:${l.color}"></span><input id="nm" value="${esc(l.name)}" maxlength="40" aria-label="노선 이름"><button class="ib" data-act="close" aria-label="닫기">${ico('x')}</button></div>
       <div class="sw" role="group" aria-label="노선 색">${COLORS.map(c => `<button data-act="color" data-c="${c}" style="--c:${c}" aria-pressed="${c === l.color}" aria-label="색 ${c}"></button>`).join('')}</div>
-      ${folderSelect('line', l)}
+      ${folderRow('line', l)}
       <div class="stats"><div><b>${fmtKm(len)}</b><span>길이</span></div><div><b>${on.length}</b><span>지나는 역</span></div><div><b>${l.pts.length}</b><span>꺾임점</span></div></div>
       <div id="prof"><button class="btn" data-act="prof">${ico('chart')}고도 프로필·경사 보기</button></div>${gaps}
       <div class="acts">${sel.v != null ? `<button class="btn danger" data-act="delpt">${ico('trash')}선택한 점 지우기</button>` : ''}<button class="btn" data-act="extend">${ico('ext')}이어 그리기</button><button class="btn" data-act="reverse">${ico('rev')}방향 뒤집기</button><button class="btn" data-act="fit">${ico('fit')}전체 보기</button><button class="btn danger" data-act="delline">${ico('trash')}노선 삭제</button></div>
@@ -90,7 +91,7 @@ function renderSheet() {
   } else if (sel && sel.type === 'station' && getStation(sel.id)) {
     const s = getStation(sel.id), ls = linesAtStation(s);
     html = `<div class="hrow"><span class="dot st"></span><input id="nm" value="${esc(s.name)}" maxlength="40" aria-label="역 이름"><button class="ib" data-act="close" aria-label="닫기">${ico('x')}</button></div>
-      ${folderSelect('station', s)}
+      ${folderRow('station', s)}
       <div class="stats"><div><b id="elev">…</b><span>고도</span></div><div><b id="cpop">${popText(s)}</b><span>반경 2.5 km 인구</span></div><div><b>${ls.length}</b><span>지나는 노선</span></div></div>
       ${ls.length ? `<p class="tip" style="margin-top:0">${ls.map(l => `<span class="dot" style="--c:${l.color};display:inline-block;width:10px;height:10px;margin-right:4px"></span>${esc(l.name)}`).join(' &nbsp; ')}</p>` : ''}
       ${nearLines(s).length ? `<div class="acts">${nearLines(s).map(o => `<button class="btn" data-act="attach" data-line="${o.l.id}"><span class="dot" style="--c:${o.l.color};width:12px;height:12px"></span>${esc(o.l.name)}에 편입 (${fmtKm(o.off)})</button>`).join('')}</div>` : ''}
@@ -98,7 +99,7 @@ function renderSheet() {
       <p class="tip">편입 버튼을 누르거나 역을 끌어 선로 가까이 놓으면 그 선로에 편입돼요. 편입된 선로는 역을 옮길 때 함께 움직여요. 인구는 역을 만들거나 옮기면 바로 계산해요.</p>`;
     elevAt(s.lat, s.lng).then(h => { const e = $('#elev'); if (e && isSel('station', s.id)) e.textContent = h == null ? '?' : Math.round(h) + ' m'; });
   } else if (mode === 'station') {
-    html = `<p class="hint"><b>역</b>빈 곳을 탭하면 역이 생기고, 선로 위를 탭하면 그 선로에 편입된 역이 생겨요. 기존 역을 탭하면 이름을 바꾸거나 끌어서 옮길 수 있어요.</p>`;
+    html = `<p class="hint"><b>역</b>빈 곳을 탭하면 역이 생기고, 선로 위를 탭하면 그 선로에 편입된 역이 생겨요. 기존 역을 탭하면 이름을 바꾸거나 끌어서 옮길 수 있어요.${placeFolder() ? ` 새 역은 '${esc(folderPath(placeFolder()))}' 폴더에 들어가요.` : ''}</p>`;
   }
   sheet.hidden = !html;
   if (sheet.innerHTML !== html) sheet.innerHTML = html;
@@ -146,7 +147,6 @@ sheet.addEventListener('input', e => {
   if (sel.type === 'station') { const m = stationLayers.get(o.id)?.[0]; if (m) { m.unbindTooltip(); if (o.name) m.bindTooltip(stationLabel(o), { permanent: true, direction: 'right', offset: [9, 0], className: 'st-label' }); } }
 });
 sheet.addEventListener('change', e => {
-  if (e.target.id === 'ofold' && sel) { const o = sel.type === 'line' ? getLine(sel.id) : getStation(sel.id), b4 = snapshot(); if (o) { setFolder(o, e.target.value); commit(b4); } return; }
   if (e.target.id === 'nm' && nameBefore) { const b4 = nameBefore; nameBefore = null; commitQuiet(b4); }
 });
 sheet.addEventListener('keydown', e => { if (e.target.id === 'nm' && e.key === 'Enter') e.target.blur(); });
