@@ -21,17 +21,18 @@ function rowsHTML(kind) {
   const group = f => {
     const subs = childFolders(plan, kind, f.id), own = items.filter(o => o.folder === f.id), open = !shut.includes(f.id);
     const ids = new Set([f, ...folderTree(plan, kind, f.id)].map(g => g.id)), all = items.filter(o => ids.has(o.folder)); // 하위 폴더에 든 것까지 센다
-    return `<div class="frow"><button class="prow" data-fold="${esc(f.id)}" aria-expanded="${open}"><span class="chev">${ico('chev')}</span>${ico('folder')}<span class="nm">${esc(f.name)}</span><small>${!all.length ? '비어 있음' : `${all.length}개` + (kind === 'line' ? ` · ${sum(all)}` : '')}</small></button><button class="ib" data-act="fedit" data-folder="${esc(f.id)}" aria-label="${esc(f.name)} 폴더 편집">${ico('edit')}</button></div>
+    return `<div class="frow"><button class="prow" data-fold="${esc(f.id)}" aria-expanded="${open}"><span class="chev">${ico('chev')}</span>${ico('folder')}<span class="nm">${esc(f.name)}</span><small>${!all.length ? '비어 있음' : kind === 'line' ? `${sum(all)} · 노선 ${all.length}` : `역 ${all.length}`}</small></button><button class="ib" data-act="fedit" data-folder="${esc(f.id)}" aria-label="${esc(f.name)} 폴더 편집">${ico('edit')}</button></div>
       ${open && (subs.length || own.length) ? `<div class="fbody">${subs.map(group).join('')}${own.map(row).join('')}</div>` : ''}`;
   };
   const groups = childFolders(plan, kind).map(group).join('');
   const tip = !items.length ? `아직 ${KIND[kind]}${kind === 'line' ? '가' : '이'} 없어요. 아래 도구에서 ${kind === 'line' ? '선로를 골라 그려' : '역을 골라 놓아'} 보세요.` : kind === 'line' ? `총 ${sum(items)}` : '이름순 · 반경 2.5 km 인구';
   return `<p class="tip">${tip}</p>${groups}${folders.length && loose.length ? '<h3>폴더 없음</h3>' : ''}${loose.map(row).join('')}`;
 }
+const anyOpen = kind => foldersOf(plan, kind).some(f => !(plan.shut || []).includes(f.id));
 function listHTML() {
   const tab = k => `<button data-tab="${k}" aria-pressed="${listTab === k}">${KIND[k]} ${itemsOf(k).length}</button>`;
   return lwin(mhead('선로·역 목록') + `<div class="seg" role="group" aria-label="목록 종류">${tab('line')}${tab('station')}</div>`,
-    rowsHTML(listTab), `<div class="acts"><button class="btn" data-act="fnew">${ico('plus')}새 폴더</button></div>`, ' id="list"');
+    rowsHTML(listTab), `<div class="acts"><button class="btn" data-act="fnew">${ico('plus')}새 폴더</button>${foldersOf(plan, listTab).length ? `<button class="btn" data-act="foldall">${anyOpen(listTab) ? '모두 접기' : '모두 펼치기'}</button>` : ''}</div>`, ' id="list"');
 }
 function folderHTML(f) {
   const kind = kindOf(f), items = itemsOf(kind), ups = parentChoices(f);
@@ -69,6 +70,11 @@ mbox.addEventListener('click', e => {
   }
   const act = hit('act'), f = getFolder(hit('folder'));
   if (act === 'flist') showList();
+  else if (act === 'foldall') {
+    const ids = foldersOf(plan, listTab).map(g => g.id), rest = (plan.shut || []).filter(x => !ids.includes(x)); // 다른 탭의 폴더는 그대로 둔다
+    plan.shut = anyOpen(listTab) ? [...rest, ...ids] : rest;
+    persist(); showList(); mbox.querySelector('[data-act=foldall]').focus({ preventScroll: true });
+  }
   else if (act === 'fedit' && f) mbox.innerHTML = folderHTML(f);
   else if (act === 'fnew') {
     const b4 = snapshot(), nf = { id: uid(), name: folderName('', listTab), ...(listTab === 'station' ? { kind: 'station' } : {}) };
