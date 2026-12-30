@@ -214,10 +214,25 @@ function finishDraft() {
   sel = { type: 'line', id }; setMode('pan');
 }
 function cancelDraft() { draft = null; setMode('pan'); }
+/* 새로 그은 구간 a→b가 역 표시 위를 지나면 그 역의 위치를 지나는 순서대로 돌려준다. 이 점들이 선로에 들어가야 편입된다(onLine).
+   축소해서 그릴 때 멀리 있는 역까지 끌려오지 않도록 편입 버튼과 같은 500 m 안의 역만 본다. */
+const viaPts = new WeakSet(); // 탭하지 않고 이렇게 들어간 점. 마지막 점을 지울 때 함께 지운다
+function stationsUnder(a, b) {
+  const A = map.latLngToLayerPoint(a), B = map.latLngToLayerPoint(b), d = B.subtract(A), L2 = d.x * d.x + d.y * d.y, out = [];
+  if (!L2) return out;
+  for (const s of plan.stations) {
+    const p = [s.lat, s.lng], P = map.latLngToLayerPoint(p), t = ((P.x - A.x) * d.x + (P.y - A.y) * d.y) / L2;
+    if (t <= 0 || t >= 1 || P.distanceTo(A.add(d.multiplyBy(t))) > 8 || projOnLine(p, [a, b]).off >= 500) continue;
+    if ([a, b, ...out.map(o => o.p)].some(q => hav(q, p) < 1.5)) continue;
+    out.push({ p, t });
+  }
+  return out.sort((x, y) => x.t - y.t).map(o => o.p);
+}
 function addDraftPoint(ll) {
   if (!draft) return;
   const last = draft.pts[draft.pts.length - 1];
   if (last && map.latLngToLayerPoint(last).distanceTo(map.latLngToLayerPoint(ll)) < 3) return;
+  if (last) for (const p of stationsUnder(last, [ll.lat, ll.lng])) { viaPts.add(p); draft.pts.push(p); }
   draft.pts.push([ll.lat, ll.lng]); renderDraft(); renderSheet(); updateUndo();
 }
 function addStation(latlng) {

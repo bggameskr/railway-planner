@@ -71,7 +71,7 @@ function restore(s) {
   save(); renderAll(); refreshList();
 }
 function undo() {
-  if (mode === 'line' && draft) { const base = draft.ext ? (getLine(draft.ext)?.pts.length || 0) : 0; if (draft.pts.length > base) { draft.pts.pop(); renderDraft(); renderSheet(); updateUndo(); } return; }
+  if (mode === 'line' && draft) { const base = draft.ext ? (getLine(draft.ext)?.pts.length || 0) : 0; if (draft.pts.length > base) { do draft.pts.pop(); while (draft.pts.length > base && viaPts.has(draft.pts[draft.pts.length - 1])); renderDraft(); renderSheet(); updateUndo(); } return; }
   if (!hist.undo.length) return; hist.redo.push(snapshot()); restore(hist.undo.pop());
 }
 function redo() { if (mode === 'line' || !hist.redo.length) return; hist.undo.push(snapshot()); restore(hist.redo.pop()); }
