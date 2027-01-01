@@ -91,6 +91,7 @@ function renderSheet() {
   } else if (sel && sel.type === 'station' && getStation(sel.id)) {
     const s = getStation(sel.id), ls = linesAtStation(s);
     html = `<div class="hrow"><span class="dot st"></span><input id="nm" value="${esc(s.name)}" maxlength="40" aria-label="역 이름"><button class="ib" data-act="close" aria-label="닫기">${ico('x')}</button></div>
+      ${nearHTML(s)}
       ${folderRow('station', s)}
       <div class="stats"><div><b id="elev">…</b><span>고도</span></div><div><b id="cpop">${popText(s)}</b><span>반경 2.5 km 인구</span></div><div><b>${ls.length}</b><span>지나는 노선</span></div></div>
       ${ls.length ? `<p class="tip" style="margin-top:0">${ls.map(l => `<span class="dot" style="--c:${l.color};display:inline-block;width:10px;height:10px;margin-right:4px"></span>${esc(l.name)}`).join(' &nbsp; ')}</p>` : ''}
@@ -103,6 +104,7 @@ function renderSheet() {
   }
   sheet.hidden = !html;
   if (sheet.innerHTML !== html) sheet.innerHTML = html;
+  if (nearOpen && sel && sel.type === 'station' && getStation(sel.id)) loadNear(getStation(sel.id));
   if (sel && sel.type === 'line') { const l = getLine(sel.id), k = l && l.id + ':' + JSON.stringify(l.pts); if (l && profCache.has(k)) showProfile(l, profCache.get(k)); }
 }
 function showProfile(l, pr) {
@@ -137,7 +139,14 @@ sheet.addEventListener('click', async e => {
     catch { b.disabled = false; b.textContent = '지형을 불러오지 못했어요. 다시 시도'; }
   }
   else if (act === 'cpop' && s) { popFailed.delete(s.id); b.hidden = true; if ($('#cpop')) $('#cpop').textContent = '계산 중…'; queuePop(s); }
+  else if (act === 'ncopy') toast(await copyText(b.dataset.name) ? `'${b.dataset.name}' 복사했어요` : '복사하지 못했어요');
+  else if (act === 'nretry' && s) { nearCache.delete(stKey(s)); $('#nearBody').innerHTML = nearBody(s); loadNear(s); }
 });
+sheet.addEventListener('toggle', e => { // toggle은 위로 전달되지 않아 capture로 받는다
+  if (e.target.id !== 'near') return;
+  nearOpen = e.target.open;
+  const s = sel && sel.type === 'station' && getStation(sel.id); if (nearOpen && s) loadNear(s);
+}, true);
 let nameBefore = null;
 sheet.addEventListener('focusin', e => { if (e.target.id === 'nm') nameBefore = snapshot(); });
 sheet.addEventListener('input', e => {
@@ -202,7 +211,7 @@ function layersHTML() {
     <h3>역세권 원 <label class="sw2"><input type="checkbox" data-k="catchment.on" ${S.catchment.on ? 'checked' : ''} aria-label="역세권 원 켜기"><i></i></label></h3>
     <p class="tip" style="margin-top:0">모든 역에 반경 2.5 km 원을 그려요. 역 인구도 이 범위로 계산해요.</p>
     <div class="acts"><button class="btn" data-act="lreset">레이어 설정 기본값으로</button></div>
-    <p class="src">지도 © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> 기여자 · 지형 <a href="https://registry.opendata.aws/terrain-tiles/">AWS Terrain Tiles</a> (SRTM 등, 대략 30m) · 인구 <a href="https://www.worldpop.org/">WorldPop</a> 2020 100m·1km (CC BY 4.0), Esri 이미지 서비스 경유.<br>NIMBY Rails 게임은 GHSL 인구 데이터를 써서 실제 게임의 인구 분포·역세권 수치와는 다를 수 있어요.</p>`;
+    <p class="src">지도 © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> 기여자 · 지형 <a href="https://registry.opendata.aws/terrain-tiles/">AWS Terrain Tiles</a> (SRTM 등, 대략 30m) · 인구 <a href="https://www.worldpop.org/">WorldPop</a> 2020 100m·1km (CC BY 4.0), Esri 이미지 서비스 경유 · 주변 지명 <a href="https://openfreemap.org">OpenFreeMap</a> © <a href="https://www.openmaptiles.org/">OpenMapTiles</a>.<br>NIMBY Rails 게임은 GHSL 인구 데이터를 써서 실제 게임의 인구 분포·역세권 수치와는 다를 수 있어요.</p>`;
 }
 $('#layersBtn').addEventListener('click', () => openModal(layersHTML(), '지도 레이어'));
 function onSetting(k) {

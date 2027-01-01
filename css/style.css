@@ -113,6 +113,7 @@ details summary{cursor:pointer;font-size:14px;font-weight:600;margin-top:10px}
 .sw2 input:focus-visible+i{outline:2px solid var(--acc);outline-offset:2px}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
 .chips .btn{height:34px;font-size:13px;padding:0 10px}
+.chips .btn small{font-weight:500;color:var(--mute);font-size:12px}
 .ramp{height:12px;border-radius:6px;margin:8px 0 2px}
 .rlab{display:flex;justify-content:space-between;font-size:12px;color:var(--mute);font-variant-numeric:tabular-nums}
 .leg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px 10px;font-size:12px;margin-top:6px}

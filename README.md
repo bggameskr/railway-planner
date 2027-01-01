@@ -16,6 +16,7 @@ NIMBY Rails 철도망을 이동 중에도 미리 계획하기 위한 웹 지도�
 | `js/util.js` | 공통 도우미, 아이콘, 거리·투영 계산 |
 | `js/store.js` | 저장(localStorage), 레이어 설정 기본값, 되돌리기 기록 |
 | `js/layers.js` | 지도, 기본 지도(OSM), 높이맵, 인구밀도, 역세권 인구 계산 |
+| `js/places.js` | 역 주변 지명(벡터 타일에서 이름 읽기) |
 | `js/draw.js` | 선로·역 그리기, 편집 손잡이, 스냅·편입 |
 | `js/panels.js` | 고도 프로필, 정보 패널, 레이어 메뉴, 계획 메뉴 |
 | `js/list.js` | 선로·역 목록 창, 폴더 |
@@ -28,6 +29,7 @@ NIMBY Rails 철도망을 이동 중에도 미리 계획하기 위한 웹 지도�
 - 지도: © [OpenStreetMap](https://www.openstreetmap.org/copyright) 기여자
 - 지형: [AWS Terrain Tiles](https://registry.opendata.aws/terrain-tiles/)
 - 인구: [WorldPop](https://www.worldpop.org/) 2020, 100 m·1 km (CC BY 4.0), Esri 이미지 서비스 경유
+- 역 주변 지명: [OpenFreeMap](https://openfreemap.org) © [OpenMapTiles](https://www.openmaptiles.org/), 자료는 OpenStreetMap
 
 NIMBY Rails 게임은 GHSL 인구 데이터를 쓰기 때문에 게임 안의 인구 분포와는 다를 수 있습니다.
 
