@@ -286,6 +286,7 @@ function switchPlan(p) {
   if (mode === 'line') { draft = null; }
   mode = 'pan'; sel = null; draft = null; hist.undo.length = hist.redo.length = 0;
   plan = p; persist();
+  popQueue.clear(); popTotal = popBusy; showPopLoad(); // 이전 계획에서 기다리던 역은 그만둔다
   for (const b of document.querySelectorAll('[data-mode]')) b.setAttribute('aria-pressed', String(b.dataset.mode === 'pan'));
   mapEl.classList.remove('drawing'); map.doubleClickZoom.enable();
   if (p.view) map.setView([p.view.lat, p.view.lng], p.view.z);

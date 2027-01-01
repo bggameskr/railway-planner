@@ -201,10 +201,17 @@ function setPopMode(client) {
   popClient = client; pop.setOpacity(client ? 1 : S.pop.opacity * 0.6);
   if (map.hasLayer(pop)) pop.redraw();
 }
+/* 최근에 본 타일의 단계 번호(장당 256 KB). 되돌아왔을 때 느린 서버에 다시 묻지 않는다 */
+const binCache = new Map(), BIN_MAX = 60;
 const PopLayer = L.GridLayer.extend({
   createTile(coords, done) {
     const ts = this.getTileSize(), c = document.createElement('canvas'); c.width = ts.x; c.height = ts.y;
-    const img = new Image(), client = popClient; c._img = img;
+    const client = popClient, url = popURL(this, coords, client ? 'code' : 'color'), old = client && binCache.get(url);
+    if (old) {
+      binCache.delete(url); binCache.set(url, old); // 최근 것으로
+      c._bins = old; paintPop(c); Promise.resolve().then(() => done(null, c)); return c;
+    }
+    const img = new Image(); c._img = img;
     if (client) img.crossOrigin = 'anonymous';
     img.onload = () => {
       const ctx = c.getContext('2d', { willReadFrequently: client });
@@ -214,6 +221,7 @@ const PopLayer = L.GridLayer.extend({
           const d = ctx.getImageData(0, 0, c.width, c.height).data, bins = new Uint8Array(c.width * c.height);
           for (let i = 0, j = 0; i < bins.length; i++, j += 4) if (d[j + 3] > 0) bins[i] = d[j];
           c._bins = bins; paintPop(c);
+          binCache.set(url, bins); if (binCache.size > BIN_MAX) binCache.delete(binCache.keys().next().value);
         } catch { ctx.clearRect(0, 0, c.width, c.height); setPopMode(false); }
       }
       done(null, c);
@@ -224,7 +232,7 @@ const PopLayer = L.GridLayer.extend({
       }
       done(new Error('pop tile'), c);
     };
-    img.src = popURL(this, coords, client ? 'code' : 'color');
+    img.src = url;
     return c;
   }
 });
@@ -233,8 +241,14 @@ pop.on('tileunload', e => { const im = e.tile && e.tile._img; if (im) { im.onloa
 
 /* loading indicator: population tiles can take several seconds, especially zoomed out */
 const popPending = new Set();
+/* 역 인구 계산: 기다리는 역, 계산 중인 역, 실패한 역. popTotal은 이번에 한꺼번에 계산하는 역의 수 */
+const popQueue = new Set(), popRunning = new Set(), popFailed = new Set();
+let popBusy = 0, popTotal = 0;
 const popKey = e => e.coords ? e.coords.x + ':' + e.coords.y + ':' + e.coords.z : '';
-const showPopLoad = () => { $('#popLoad').hidden = !popPending.size; };
+const showPopLoad = () => {
+  const n = popTotal > 2 ? `${popTotal - popQueue.size - popBusy}/${popTotal}` : ''; // 역 한두 개는 정보 패널의 '계산 중…'으로 충분하다
+  $('#popLoad').hidden = !popPending.size && !n; $('#popLoad').classList.toggle('cnt', !!n); $('#popN').textContent = n;
+};
 pop.on('tileloadstart', e => { popPending.add(popKey(e)); showPopLoad(); });
 for (const ev of ['tileload', 'tileerror', 'tileabort', 'tileunload']) pop.on(ev, e => { popPending.delete(popKey(e)); showPopLoad(); });
 pop.on('remove', () => { popPending.clear(); showPopLoad(); });
@@ -276,16 +290,20 @@ async function catchmentPop(lat, lng, r) {
   popCache.set(key, v); return v;
 }
 
-const popQueue = [], popRunning = new Set(), popFailed = new Set();
-let popBusy = 0;
-function queuePop(s) {
-  if (!s || popReady(s) || popRunning.has(s.id) || popQueue.includes(s.id)) return;
-  popQueue.push(s.id); pumpPop();
+function queuePop(...list) {
+  for (const s of list) if (!popReady(s) && !popRunning.has(s.id) && !popQueue.has(s.id)) { popQueue.add(s.id); popTotal++; }
+  pumpPop(); // 다 넣은 뒤에 시작해야 보이는 역부터 고를 수 있다
+}
+/* 다음에 계산할 역: 선택한 역, 화면에 보이는 역, 나머지 순서 */
+function nextPop() {
+  if (sel && popQueue.has(sel.id)) return sel.id;
+  const b = map.getBounds(), s = plan.stations.find(s => popQueue.has(s.id) && b.contains([s.lat, s.lng]));
+  return s ? s.id : popQueue.values().next().value;
 }
 function pumpPop() {
-  while (popBusy < 2 && popQueue.length) {
-    const id = popQueue.shift(), s = getStation(id);
-    if (!s || popReady(s)) continue;
+  while (popBusy < 2 && popQueue.size) {
+    const id = nextPop(), s = getStation(id); popQueue.delete(id);
+    if (!s || popReady(s)) { popTotal--; continue; } // 지웠거나 다른 계획의 역
     const key = stKey(s); popBusy++; popRunning.add(id);
     catchmentPop(s.lat, s.lng, CATCH_R).then(v => {
       const cur = getStation(id);
@@ -293,8 +311,10 @@ function pumpPop() {
     }, () => { popFailed.add(id); })
       .finally(() => { popBusy--; popRunning.delete(id); refreshStationPop(id); pumpPop(); });
   }
+  if (!popBusy && !popQueue.size) popTotal = 0;
+  showPopLoad();
 }
-function ensureAllPop() { for (const s of plan.stations) if (!popReady(s) && !popFailed.has(s.id)) queuePop(s); }
+function ensureAllPop() { queuePop(...plan.stations.filter(s => !popReady(s) && !popFailed.has(s.id))); }
 const popText = s => popReady(s) ? '약 ' + fmtInt(s.pop) : popFailed.has(s.id) ? '실패' : '계산 중…';
 function stationLabel(s) { return esc(s.name) + (popReady(s) ? `<small>${fmtPop(s.pop)}</small>` : ''); }
 function refreshStationPop(id) {
