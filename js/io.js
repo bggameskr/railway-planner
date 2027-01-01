@@ -51,6 +51,7 @@ function fromGeoJSON(gj, fallback) {
     else if (g.type === 'MultiLineString') (g.coordinates || []).forEach(c => addLine(c, pr));
     else if (g.type === 'Point' && okLL(g.coordinates)) {
       const st = { id: uid(), name: String(pr.name || '역 ' + (p.stations.length + 1)).slice(0, 40), lat: +g.coordinates[1], lng: +g.coordinates[0], ...toFolder('station', pr) };
+      if (Number.isFinite(pr.population_2_5km) && pr.population_2_5km >= 0) { st.pop = Math.round(pr.population_2_5km); st.popKey = stKey(st); } // 내보낼 때 적어 둔 값이라 다시 계산하지 않는다
       p.stations.push(st);
     }
   }
@@ -58,6 +59,8 @@ function fromGeoJSON(gj, fallback) {
 }
 function addImported(p) {
   if (!p.lines.length && !p.stations.length) return toast('불러올 선로나 역이 없어요');
+  const known = new Map(Object.values(store.plans).flatMap(q => q.stations.filter(popReady).map(s => [s.popKey, s.pop]))); // 저장된 계획에서 같은 자리 역의 인구를 가져온다(공유 링크에는 인구가 없다)
+  for (const s of p.stations) if (!popReady(s) && known.has(stKey(s))) { s.popKey = stKey(s); s.pop = known.get(s.popKey); }
   store.plans[p.id] = p; p.updated = Date.now(); switchPlan(p);
   toast(`'${p.name}' 불러옴 · ${planStats(p)}`, 3500);
 }
