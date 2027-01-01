@@ -73,9 +73,9 @@ const folderRow = (kind, o) => foldersOf(plan, kind).length ? folderField('폴�
 function renderSheet() {
   let html = '';
   if (mode === 'line' && draft) {
-    const ext = draft.ext && getLine(draft.ext), base = ext ? ext.pts.length : 0;
+    const ext = draft.ext && getLine(draft.ext), base = ext ? ext.pts.length : 0, joined = draft.pts.slice(base).filter(stationAt).length;
     html = `<p class="hint"><b>${ext ? esc(ext.name) + ' 이어 그리기' : '선로 그리기'}</b>지도를 탭해 점을 찍으세요. 역과 기존 선로 근처를 탭하면 그 위치에 붙어요.</p>
-      <div class="stats"><div><b>${draft.pts.length - base}</b><span>새 점</span></div><div><b>${fmtKm(lineLen(draft.pts))}</b><span>${ext ? '전체 길이' : '길이'}</span></div><div><b>${fmtKm(draft.pts.length > 1 ? hav(draft.pts[draft.pts.length - 2], draft.pts[draft.pts.length - 1]) : 0)}</b><span>마지막 구간</span></div></div>
+      <div class="stats"><div><b>${draft.pts.length - base}</b><span>새 점${joined ? ` · 역 ${joined}` : ''}</span></div><div><b>${fmtKm(lineLen(draft.pts))}</b><span>${ext ? '전체 길이' : '길이'}</span></div><div><b>${fmtKm(draft.pts.length > 1 ? hav(draft.pts[draft.pts.length - 2], draft.pts[draft.pts.length - 1]) : 0)}</b><span>마지막 구간</span></div></div>
       <div class="acts"><button class="btn" data-act="dpop" ${draft.pts.length <= base ? 'disabled' : ''}>마지막 점 지우기</button><button class="btn" data-act="dcancel">그만두기</button><button class="btn pri" data-act="dfinish">${ico('check')}완료</button></div>`;
   } else if (sel && sel.type === 'line' && getLine(sel.id)) {
     const l = getLine(sel.id), len = lineLen(l.pts), on = stationsOnLine(l);

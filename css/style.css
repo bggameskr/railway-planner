@@ -26,6 +26,7 @@ input,select{font-size:16px}
 .hd{background:none;border:0}
 .vh{width:100%;height:100%;display:grid;place-items:center}
 .vh::after{content:"";width:14px;height:14px;border-radius:50%;background:#fff;border:3px solid var(--c,#16191d);box-shadow:0 1px 3px rgba(0,0,0,.4)}
+.vh.at::after{border-color:#16191d;box-shadow:0 0 0 4px var(--c),0 1px 5px 4px rgba(0,0,0,.35)}
 .vh.mid::after{width:9px;height:9px;border-width:2px;opacity:.85}
 .vh.on::after{background:var(--acc);border-color:#fff;width:18px;height:18px}
 .vh.st::after{width:20px;height:20px;border-color:var(--acc);background:rgba(255,255,255,.6)}

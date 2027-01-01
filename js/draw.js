@@ -55,7 +55,7 @@ function renderStations() {
     const on = isSel('station', s.id);
     const m = L.circleMarker([s.lat, s.lng], { pane: 'stations', radius: on ? 8 : 6, color: on ? '#d6312b' : '#16191d', weight: 3, fillColor: '#fff', fillOpacity: 1, interactive: false });
     const hit = L.circleMarker([s.lat, s.lng], { pane: 'stations', radius: 16, stroke: false, fillColor: '#000', fillOpacity: 0, bubblingMouseEvents: false });
-    hit.on('click', e => { const now = getStation(s.id); if (now) onStationClick(now, e); }); // 되돌리기를 하면 같은 id의 새 객체로 바뀐다
+    hit.on('click', e => { const now = snapLL(e.latlng).s || getStation(s.id); if (now) onStationClick(now, e); }); // 누르는 범위가 겹치면 위에 그려진 역이 아니라 가장 가까운 역을 고른다
     return [m, hit];
   });
   for (const [id, { s }] of want) setLabel(stationLayers.get(id), s);
@@ -75,7 +75,7 @@ function renderHandles() {
     const l = getLine(sel.id); if (!l) return;
     const live = () => (lineLayers.get(l.id) || []).forEach(p => p.setLatLngs(l.pts));
     l.pts.forEach((p, i) => {
-      const mk = L.marker(p, { pane: 'handles', draggable: true, keyboard: false, icon: hIcon(sel.v === i ? 'on' : '', l.color, 34) });
+      const mk = L.marker(p, { pane: 'handles', draggable: true, keyboard: false, icon: hIcon((sel.v === i ? 'on' : '') + (stationAt(p) ? ' at' : ''), l.color, 34) });
       let before;
       mk.on('dragstart', () => { before = snapshot(); });
       mk.on('drag', () => { const ll = mk.getLatLng(); l.pts[i] = [ll.lat, ll.lng]; live(); });
@@ -144,6 +144,7 @@ function snapStation(ll, attached) {
   }
   return best;
 }
+const stationAt = p => plan.stations.find(s => Math.abs(p[0] - s.lat) < 2e-5 && hav(p, [s.lat, s.lng]) < 1.5); // 이 점에 편입된 역(onLine과 같은 기준)
 function renderDraft() {
   gDraft.clearLayers(); rubber = null;
   if (mode !== 'line' || !draft) return;
@@ -155,6 +156,8 @@ function renderDraft() {
     draft.pts.forEach((p, i) => {
       if (i < start) return;
       const last = i === draft.pts.length - 1;
+      // 역에 붙은 점은 역 표시를 덮지 않고 둘레에 노선 색 고리를 두른다
+      if (stationAt(p)) return gDraft.addLayer(L.circleMarker(p, { pane: 'stations', radius: last ? 11 : 9.5, color: col, weight: last ? 5 : 4, fill: false, interactive: false }));
       gDraft.addLayer(L.circleMarker(p, { pane: 'stations', radius: last ? 7 : 4.5, color: col, weight: last ? 3 : 2, fillColor: '#fff', fillOpacity: 1, interactive: false }));
     });
   }
@@ -243,7 +246,8 @@ function stationsUnder(a, b) {
 function addDraftPoint(ll) {
   if (!draft) return;
   const last = draft.pts[draft.pts.length - 1];
-  if (last && map.latLngToLayerPoint(last).distanceTo(map.latLngToLayerPoint(ll)) < 3) return;
+  const to = [ll.lat, ll.lng];
+  if (last && map.latLngToLayerPoint(last).distanceTo(map.latLngToLayerPoint(ll)) < 3 && !(stationAt(to) && hav(last, to) >= 1.5)) return; // 같은 자리를 두 번 누른 것. 다른 역이면 가까워도 넣는다
   if (last) for (const p of stationsUnder(last, [ll.lat, ll.lng])) { viaPts.add(p); draft.pts.push(p); }
   draft.pts.push([ll.lat, ll.lng]); renderDraft(); renderSheet(); updateUndo();
 }
