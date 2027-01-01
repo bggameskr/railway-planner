@@ -5,7 +5,7 @@
 let listTab = 'line';
 const listTop = { line: 0, station: 0 };
 const KIND = { line: '선로', station: '역' };
-const byName = (a, b) => a.name.localeCompare(b.name, 'ko', { numeric: true });
+const nameOrder = new Intl.Collator('ko', { numeric: true }), byName = (a, b) => nameOrder.compare(a.name, b.name);
 const itemsOf = kind => kind === 'line' ? plan.lines : [...plan.stations].sort(byName);
 const lwin = (head, body, foot, id = '') => `<div class="lwin">${head}<div class="lpane"${id}>${body}</div>${foot}</div>`;
 

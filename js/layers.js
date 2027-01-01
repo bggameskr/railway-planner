@@ -299,8 +299,7 @@ const popText = s => popReady(s) ? '약 ' + fmtInt(s.pop) : popFailed.has(s.id) 
 function stationLabel(s) { return esc(s.name) + (popReady(s) ? `<small>${fmtPop(s.pop)}</small>` : ''); }
 function refreshStationPop(id) {
   const s = getStation(id); if (!s) return;
-  const m = stationLayers.get(id)?.[0];
-  if (m) { m.unbindTooltip(); if (s.name) m.bindTooltip(stationLabel(s), { permanent: true, direction: 'right', offset: [9, 0], className: 'st-label' }); }
+  if (stationLayers.has(id)) setLabel(stationLayers.get(id), s);
   if (isSel('station', id)) {
     const e = $('#cpop'); if (e) e.textContent = popText(s);
     const r = sheet.querySelector('[data-act=cpop]'); if (r) r.hidden = !popFailed.has(id);

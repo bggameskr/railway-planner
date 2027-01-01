@@ -20,7 +20,7 @@ input,select{font-size:16px}
 .leaflet-control-scale-line{background:rgba(255,255,255,.85)}
 .hide-labels .st-label{display:none}
 .leaflet-terrain-pane{mix-blend-mode:multiply}
-.st-label{background:var(--panel);color:var(--ink);border:0;border-radius:6px;box-shadow:0 1px 3px rgba(0,0,0,.35);padding:1px 6px;font-size:12px;font-weight:600}
+.st-label{background:var(--panel);color:var(--ink);border:0;border-radius:6px;box-shadow:0 1px 3px rgba(0,0,0,.35);padding:1px 6px;font-size:12px;font-weight:600;translate:0 -50%}
 .st-label::before{display:none}
 .st-label small{font-weight:500;color:var(--mute);margin-left:5px;font-size:11px}
 .hd{background:none;border:0}

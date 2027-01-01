@@ -27,32 +27,44 @@ function stationsHidden() {
   return mpp * 100 >= 30000; // Leaflet's scale bar is 100 px wide
 }
 let stHiddenNow = null;
+/* 역이 수백 개라 매번 다 지우고 만들면 몇 초씩 걸린다. 화면 근처의 역만 두고, 모양이 달라진 것만 바꾼다.
+   key가 같으면 그대로 두므로 모양에 영향을 주는 값은 모두 key에 넣는다. */
+function syncLayers(group, have, want, make) {
+  for (const [id, ls] of have) if (want.get(id)?.key !== ls.key) { ls.forEach(l => group.removeLayer(l)); have.delete(id); }
+  for (const [id, { s, key }] of want) if (!have.has(id)) { const ls = make(s); ls.key = key; ls.forEach(l => group.addLayer(l)); have.set(id, ls); }
+}
+/* 화면에서 m미터 안에 드는 역들 */
+function stationsInView(m = 0) {
+  const b = map.getBounds().pad(.3), y = m / 110574, x = m / (111320 * Math.cos(clamp(Math.max(Math.abs(b.getNorth()), Math.abs(b.getSouth())), 0, 85) * RAD));
+  const n = b.getNorth() + y, s0 = b.getSouth() - y, e = b.getEast() + x, w = b.getWest() - x, want = new Map();
+  for (const s of plan.stations) if (s.lat <= n && s.lat >= s0 && s.lng <= e && s.lng >= w) want.set(s.id, { s, key: `${s.lat},${s.lng},${isSel('station', s.id) ? 1 : 0}` });
+  return want;
+}
+/* Leaflet은 이름표를 놓을 때마다 크기를 재는데 역이 많으면 그게 대부분의 시간이다. 세로 가운데 맞춤은 CSS(.st-label)에 맡긴다 */
+const StLabel = L.Tooltip.extend({ _setPosition(pos) { L.DomUtil.setPosition(this._container, pos.add(this.options.offset).round()); } });
+function setLabel(ls, s) {
+  const html = s.name ? stationLabel(s) : '';
+  if (ls.label === html) return;
+  ls.label = html; ls[0].unbindTooltip();
+  if (html) ls[0].bindTooltip(new StLabel({ permanent: true, direction: 'right', offset: [9, 0], className: 'st-label leaflet-tooltip-right' }).setContent(html));
+}
 function renderStations() {
-  gStations.clearLayers(); stationLayers.clear();
   stHiddenNow = stationsHidden();
-  if (stHiddenNow) return;
-  for (const s of plan.stations) {
+  const want = stHiddenNow ? new Map() : stationsInView();
+  syncLayers(gStations, stationLayers, want, s => {
     const on = isSel('station', s.id);
     const m = L.circleMarker([s.lat, s.lng], { pane: 'stations', radius: on ? 8 : 6, color: on ? '#d6312b' : '#16191d', weight: 3, fillColor: '#fff', fillOpacity: 1, interactive: false });
-    if (s.name) m.bindTooltip(stationLabel(s), { permanent: true, direction: 'right', offset: [9, 0], className: 'st-label' });
-    gStations.addLayer(m);
     const hit = L.circleMarker([s.lat, s.lng], { pane: 'stations', radius: 16, stroke: false, fillColor: '#000', fillOpacity: 0, bubblingMouseEvents: false });
-    hit.on('click', e => onStationClick(s, e));
-    gStations.addLayer(hit);
-    stationLayers.set(s.id, [m, hit]);
-  }
+    hit.on('click', e => { const now = getStation(s.id); if (now) onStationClick(now, e); }); // 되돌리기를 하면 같은 id의 새 객체로 바뀐다
+    return [m, hit];
+  });
+  for (const [id, { s }] of want) setLabel(stationLayers.get(id), s);
 }
 const catchLayers = new Map();
 function renderCatch() {
-  gCatch.clearLayers(); catchLayers.clear();
-  if (!S.catchment.on || stationsHidden()) return;
-  for (const s of plan.stations) {
-    const on = isSel('station', s.id);
-    const c = L.circle([s.lat, s.lng], on
-      ? { pane: 'catch', radius: radiusOf(s), color: '#d6312b', weight: 2.5, fillColor: '#d6312b', fillOpacity: .1, interactive: false }
-      : { pane: 'catch', radius: radiusOf(s), color: '#16191d', weight: 1.5, opacity: .75, dashArray: '6 5', fillColor: '#fff', fillOpacity: .07, interactive: false });
-    gCatch.addLayer(c); catchLayers.set(s.id, c);
-  }
+  syncLayers(gCatch, catchLayers, !S.catchment.on || stationsHidden() ? new Map() : stationsInView(CATCH_R), s => [L.circle([s.lat, s.lng], isSel('station', s.id)
+    ? { pane: 'catch', radius: radiusOf(s), color: '#d6312b', weight: 2.5, fillColor: '#d6312b', fillOpacity: .1, interactive: false }
+    : { pane: 'catch', radius: radiusOf(s), color: '#16191d', weight: 1.5, opacity: .75, dashArray: '6 5', fillColor: '#fff', fillOpacity: .07, interactive: false })]);
 }
 const hIcon = (cls, color, size) => L.divIcon({ className: 'hd', html: `<div class="vh ${cls}" style="--c:${color}"></div>`, iconSize: [size, size] });
 function guardClick() { return Date.now() - dragGuard < 350; }
@@ -90,7 +102,7 @@ function renderHandles() {
       s.lat = q.lat; s.lng = q.lng;
       for (const [l, i] of attached) l.pts[i] = [q.lat, q.lng];
       (stationLayers.get(s.id) || []).forEach(m => m.setLatLng(q));
-      catchLayers.get(s.id)?.setLatLng(q);
+      (catchLayers.get(s.id) || []).forEach(c => c.setLatLng(q));
       const ls = new Set(attached.map(a => a[0])); if (sn) ls.add(sn.line);
       for (const l of new Set([...ls, ...touched])) (lineLayers.get(l.id) || []).forEach(p => p.setLatLngs(l.pts));
       for (const l of plan.lines) (lineLayers.get(l.id) || [])[1]?.setStyle({ weight: sn && sn.line === l ? 9 : 5 });
@@ -273,6 +285,7 @@ map.on('zoomend', () => {
   if (sel) renderHandles();
 });
 mapEl.classList.toggle('hide-labels', map.getZoom() < 11);
+map.on('moveend', () => { renderStations(); renderCatch(); }); // 새로 화면에 들어온 역을 그린다
 map.on('moveend', debounce(() => { const c = map.getCenter(); plan.view = { lat: r5(c.lat), lng: r5(c.lng), z: map.getZoom() }; persist(); }, 400));
 
 map.on('contextmenu', e => {

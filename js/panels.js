@@ -45,7 +45,7 @@ function profileSVG(pr, l, W) {
     <text class="ax" x="${L0}" y="${H - 5}">0</text><text class="ax" x="${W - R0}" y="${H - 5}" text-anchor="end">${fmtKm(pr.tot)}</text>
     <text class="ax" x="${L0 - 5}" y="${T0 - 1}" text-anchor="end">m</text></svg>`;
 }
-const onLine = (l, s) => l.pts.some(p => hav(p, [s.lat, s.lng]) < 1.5);
+const onLine = (l, s) => l.pts.some(p => Math.abs(p[0] - s.lat) < 2e-5 && hav(p, [s.lat, s.lng]) < 1.5); // 위도 차이(약 2 m)로 먼저 거른다. 목록은 모든 역과 모든 점을 비교한다
 function nearLines(st) {
   return plan.lines.filter(l => !onLine(l, st)).map(l => ({ l, ...projOnLine([st.lat, st.lng], l.pts) })).filter(o => o.off < 500).sort((a, b) => a.off - b.off).slice(0, 3);
 }
@@ -144,7 +144,7 @@ sheet.addEventListener('input', e => {
   if (e.target.id !== 'nm' || !sel) return;
   const o = sel.type === 'line' ? getLine(sel.id) : getStation(sel.id); if (!o) return;
   o.name = e.target.value.slice(0, 40);
-  if (sel.type === 'station') { const m = stationLayers.get(o.id)?.[0]; if (m) { m.unbindTooltip(); if (o.name) m.bindTooltip(stationLabel(o), { permanent: true, direction: 'right', offset: [9, 0], className: 'st-label' }); } }
+  if (sel.type === 'station' && stationLayers.has(o.id)) setLabel(stationLayers.get(o.id), o);
 });
 sheet.addEventListener('change', e => {
   if (e.target.id === 'nm' && nameBefore) { const b4 = nameBefore; nameBefore = null; commitQuiet(b4); }
