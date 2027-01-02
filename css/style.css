@@ -30,6 +30,14 @@ input,select{font-size:16px}
 .vh.mid::after{width:9px;height:9px;border-width:2px;opacity:.85}
 .vh.on::after{background:var(--acc);border-color:#fff;width:18px;height:18px}
 .vh.st::after{width:20px;height:20px;border-color:var(--acc);background:rgba(255,255,255,.6)}
+.sptag span{position:absolute;transform:translate(-50%,-50%);padding:0 6px;border-radius:6px;border:2px solid var(--c);background:var(--panel);color:var(--ink);font-size:11.5px;font-weight:700;line-height:17px;white-space:nowrap}
+#boxer{position:fixed;inset:0;z-index:900;cursor:crosshair;touch-action:none;background:rgba(10,14,20,.08)}
+#boxer i{position:absolute;border:2px solid #16191d;background:rgba(255,255,255,.3);border-radius:3px}
+#spLegend{position:fixed;z-index:950;left:calc(env(safe-area-inset-left) + 10px);top:calc(env(safe-area-inset-top) + 92px);padding:7px 10px;border-radius:10px;font-size:12px;line-height:1.5;pointer-events:none;font-variant-numeric:tabular-nums}
+@media (min-width:760px){#spLegend{left:auto;top:auto;right:10px;bottom:28px}}
+#spLegend span{display:flex;align-items:center;gap:7px}
+#spLegend i{width:20px;height:5px;border-radius:3px;background:var(--c)}
+#spLegend small{display:block;margin-top:2px;color:var(--mute);font-size:11px;line-height:1.35}
 .leaflet-popup-content-wrapper{background:var(--panel);color:var(--ink);border-radius:12px}
 .leaflet-popup-tip{background:var(--panel)}
 .leaflet-popup-content{margin:12px 14px;font-size:14px}
@@ -61,6 +69,7 @@ input,select{font-size:16px}
 .tb:hover{background:var(--chip)}
 .tb[aria-pressed=true]{background:var(--acc);color:#fff}
 .tb:disabled{opacity:.3;cursor:default;background:none}
+@media (max-width:389px){.tb{min-width:50px;font-size:11px;white-space:nowrap}}
 .sep{width:1px;height:30px;background:var(--line);margin:0 3px}
 
 #sheet{position:fixed;z-index:1001;left:calc(env(safe-area-inset-left) + 10px);right:calc(env(safe-area-inset-right) + 10px);bottom:calc(env(safe-area-inset-bottom) + 96px);max-height:44vh;overflow:auto;padding:12px 14px 14px;overscroll-behavior:contain}
@@ -114,6 +123,16 @@ details summary{cursor:pointer;font-size:14px;font-weight:600;margin-top:10px}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
 .chips .btn{height:34px;font-size:13px;padding:0 10px}
 .chips .btn small{font-weight:500;color:var(--mute);font-size:12px}
+.spf{display:flex;gap:6px;margin-top:8px}
+.spf>span{width:58px;flex:none;font-size:13px;line-height:34px;color:var(--mute)}
+.spf .chips{flex:1;align-items:center;margin:0}
+.spf .chips small{font-size:12px;color:var(--mute)}
+.spf .btn[aria-pressed=true]{background:var(--ink);color:var(--panel)}
+.spf input{width:58px;height:34px;border:1px solid var(--line);border-radius:10px;background:var(--panel);padding:0 4px;text-align:center;appearance:textfield}
+.spf input::-webkit-inner-spin-button{display:none}
+.spf input::placeholder{font-size:13px}
+#sheet>.seg{margin-top:10px}
+.frow>input[type=checkbox]{width:20px;height:20px;margin:0 2px 0 8px;flex:none;accent-color:var(--acc)}
 #near .btn{height:auto;min-height:34px;padding:5px 10px;text-align:left}
 #near small{flex:none}
 .ramp{height:12px;border-radius:6px;margin:8px 0 2px}

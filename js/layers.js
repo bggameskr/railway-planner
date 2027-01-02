@@ -7,7 +7,7 @@ const v0 = plan.view || { lat: 37.5547, lng: 126.9707, z: 11 };
 const map = L.map(mapEl, { zoomControl: false, worldCopyJump: true, tapHold: true, minZoom: 3, maxZoom: 19 }).setView([v0.lat, v0.lng], v0.z);
 map.attributionControl.setPrefix('<a href="https://leafletjs.com">Leaflet</a>');
 L.control.scale({ imperial: false, position: 'topleft' }).addTo(map);
-for (const [n, z, pe] of [['terrain', 250, 0], ['pop', 260, 0], ['catch', 390, 0], ['lines', 410, 1], ['stations', 620, 1], ['handles', 640, 1]]) {
+for (const [n, z, pe] of [['terrain', 250, 0], ['pop', 260, 0], ['catch', 390, 0], ['lines', 410, 1], ['tags', 610, 0], ['stations', 620, 1], ['handles', 640, 1]]) {
   const p = map.createPane(n); p.style.zIndex = z; if (!pe) p.style.pointerEvents = 'none';
 }
 

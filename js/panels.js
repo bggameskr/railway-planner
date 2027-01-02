@@ -56,7 +56,7 @@ function attachStation(st, o) {
   const old = [st.lat, st.lng];
   for (const x of plan.lines) x.pts.forEach((p, i) => { if (hav(p, old) < 1.5) x.pts[i] = q.slice(); });
   st.lat = q[0]; st.lng = q[1];
-  if (at >= 0) l.pts[at] = q.slice(); else l.pts.splice(o.i + 1, 0, q.slice());
+  if (at >= 0) l.pts[at] = q.slice(); else addPt(l, o.i + 1, q.slice());
 }
 function stationsOnLine(l) {
   return plan.stations.filter(s => onLine(l, s)).map(s => ({ s, ...projOnLine([s.lat, s.lng], l.pts) })).sort((a, b) => a.along - b.along);
@@ -85,8 +85,8 @@ function renderSheet() {
       <div class="sw" role="group" aria-label="노선 색">${COLORS.map(c => `<button data-act="color" data-c="${c}" style="--c:${c}" aria-pressed="${c === l.color}" aria-label="색 ${c}"></button>`).join('')}</div>
       ${folderRow('line', l)}
       <div class="stats"><div><b>${fmtKm(len)}</b><span>길이</span></div><div><b>${on.length}</b><span>지나는 역</span></div><div><b>${l.pts.length}</b><span>꺾임점</span></div></div>
-      <div id="prof"><button class="btn" data-act="prof">${ico('chart')}고도 프로필·경사 보기</button></div>${gaps}
-      <div class="acts">${sel.v != null ? `<button class="btn danger" data-act="delpt">${ico('trash')}선택한 점 지우기</button>` : ''}<button class="btn" data-act="extend">${ico('ext')}이어 그리기</button><button class="btn" data-act="reverse">${ico('rev')}방향 뒤집기</button><button class="btn" data-act="fit">${ico('fit')}전체 보기</button><button class="btn danger" data-act="delline">${ico('trash')}노선 삭제</button></div>
+      <div id="prof"><button class="btn" data-act="prof">${ico('chart')}고도 프로필·경사 보기</button></div>${gaps}${specDetails(l)}
+      <div class="acts">${sel.v != null ? `<button class="btn danger" data-act="delpt">${ico('trash')}선택한 점 지우기</button>` : ''}<button class="btn" data-act="extend">${ico('ext')}이어 그리기</button><button class="btn" data-act="reverse">${ico('rev')}방향 뒤집기</button><button class="btn" data-act="spline">${ico('spec')}구간 사양 정하기</button><button class="btn" data-act="fit">${ico('fit')}전체 보기</button><button class="btn danger" data-act="delline">${ico('trash')}노선 삭제</button></div>
       <p class="tip">점을 끌어 옮기고, 점 사이의 작은 점을 끌거나 탭하면 새 점이 생겨요. 점을 탭하면 선택돼요.</p>`;
   } else if (sel && sel.type === 'station' && getStation(sel.id)) {
     const s = getStation(sel.id), ls = linesAtStation(s);
@@ -99,11 +99,14 @@ function renderSheet() {
       <div class="acts"><button class="btn" data-act="cpop" ${popFailed.has(s.id) ? '' : 'hidden'}>${ico('pop')}인구 다시 계산</button><button class="btn danger" data-act="delst">${ico('trash')}역 삭제</button></div>
       <p class="tip">편입 버튼을 누르거나 역을 끌어 선로 가까이 놓으면 그 선로에 편입돼요. 편입된 선로는 역을 옮길 때 함께 움직여요. 인구는 역을 만들거나 옮기면 바로 계산해요.</p>`;
     elevAt(s.lat, s.lng).then(h => { const e = $('#elev'); if (e && isSel('station', s.id)) e.textContent = h == null ? '?' : Math.round(h) + ' m'; });
+  } else if (mode === 'spec') {
+    html = specSheet();
   } else if (mode === 'station') {
     html = `<p class="hint"><b>역</b>빈 곳을 탭하면 역이 생기고, 선로 위를 탭하면 그 선로에 편입된 역이 생겨요. 기존 역을 탭하면 이름을 바꾸거나 끌어서 옮길 수 있어요.${placeFolder() ? ` 새 역은 '${esc(folderPath(placeFolder()))}' 폴더에 들어가요.` : ''}</p>`;
   }
   sheet.hidden = !html;
   if (sheet.innerHTML !== html) sheet.innerHTML = html;
+  syncSpecForm();
   if (nearOpen && sel && sel.type === 'station' && getStation(sel.id)) loadNear(getStation(sel.id));
   if (sel && sel.type === 'line') { const l = getLine(sel.id), k = l && l.id + ':' + JSON.stringify(l.pts); if (l && profCache.has(k)) showProfile(l, profCache.get(k)); }
 }
@@ -120,7 +123,7 @@ sheet.addEventListener('click', async e => {
   else if (act === 'dfinish') finishDraft();
   else if (act === 'close') { sel = null; renderAll(); }
   else if (act === 'color' && l) { const b4 = snapshot(); l.color = b.dataset.c; commit(b4); }
-  else if (act === 'reverse' && l) { const b4 = snapshot(); l.pts.reverse(); sel.v = null; commit(b4); toast('방향을 뒤집었어요. 이어 그리기는 이제 반대쪽 끝에서 시작해요.'); }
+  else if (act === 'reverse' && l) { const b4 = snapshot(); flipLine(l); sel.v = null; commit(b4); toast('방향을 뒤집었어요. 이어 그리기는 이제 반대쪽 끝에서 시작해요.'); }
   else if (act === 'extend' && l) { draft = { pts: l.pts.map(p => p.slice()), ext: l.id }; sel = null; setMode('line'); }
   else if (act === 'fit' && l) fitTo(l.pts);
   else if (act === 'attach' && s) {
@@ -129,7 +132,7 @@ sheet.addEventListener('click', async e => {
   }
   else if (act === 'delpt' && l && sel.v != null) {
     if (l.pts.length <= 2) return toast('선로에는 점이 두 개 이상 있어야 해요. 노선 삭제를 쓰세요.');
-    const b4 = snapshot(); l.pts.splice(sel.v, 1); sel.v = null; commit(b4);
+    const b4 = snapshot(); delPt(l, sel.v); sel.v = null; commit(b4);
   }
   else if (act === 'delline' && l) { const b4 = snapshot(); plan.lines = plan.lines.filter(x => x !== l); sel = null; commit(b4); toast(`${l.name} 삭제됨`, 4000, true); }
   else if (act === 'delst' && s) { const b4 = snapshot(); plan.stations = plan.stations.filter(x => x !== s); sel = null; commit(b4); toast(`${s.name} 삭제됨`, 4000, true); }
@@ -193,7 +196,8 @@ const popLegend = () => `<span>${POP_LO}</span><span>${fmtInt(S.pop.max / 2)}</s
 function layersHTML() {
   const T = S.terrain;
   return mhead('지도 레이어') +
-    `<h3>기본 지도 <label class="sw2"><input type="checkbox" data-k="base.on" ${S.base.on ? 'checked' : ''} aria-label="기본 지도 켜기"><i></i></label></h3>
+    `<label class="fld"><span>선로 색</span><select data-k="line.by" data-str="1"><option value="color">노선 색</option><option value="speed" ${S.line.by === 'speed' ? 'selected' : ''}>최고속도</option></select></label>
+    <h3>기본 지도 <label class="sw2"><input type="checkbox" data-k="base.on" ${S.base.on ? 'checked' : ''} aria-label="기본 지도 켜기"><i></i></label></h3>
     ${fld('불투명도', 'base.opacity', 0.1, 1, 0.05, pct)}${fld('흑백', 'base.gray', 0, 1, 0.05, pct)}
     <h3>높이맵 <label class="sw2"><input type="checkbox" data-k="terrain.on" ${T.on ? 'checked' : ''} aria-label="높이맵 켜기"><i></i></label></h3>
     ${fld('불투명도', 'terrain.opacity', 0.1, 1, 0.05, pct)}${fld('음영', 'terrain.shade', 0, 1, 0.05, pct)}
@@ -218,6 +222,7 @@ function onSetting(k) {
   saveSettings();
   if (k.startsWith('terrain.') && k !== 'terrain.on' && k !== 'terrain.opacity') repaintSoon();
   if (k === 'pop.max') popRedraw();
+  if (k === 'line.by') renderLines();
   if (k === 'pop.opacity' && popClient) repaintPop();
   applyLayers();
 }
@@ -269,7 +274,7 @@ mbox.addEventListener('click', e => {
   if (a.dataset.act === 'auto') autoRange();
   if (a.dataset.act === 'lreset') {
     for (const k in DEFAULTS) S[k] = DEFAULTS[k] && typeof DEFAULTS[k] === 'object' ? { ...DEFAULTS[k] } : DEFAULTS[k];
-    saveSettings(); applyLayers(); repaintTerrain(); repaintPop(); popRedraw(); renderSheet();
+    saveSettings(); applyLayers(); repaintTerrain(); repaintPop(); popRedraw(); renderLines(); renderSheet();
     const top = mbox.scrollTop; mbox.innerHTML = layersHTML(); mbox.scrollTop = top; toast('레이어 설정을 기본값으로 되돌렸어요');
   }
 });
@@ -293,7 +298,7 @@ function openMenu() { openModal(menuHTML(), '계획 메뉴'); prepShare(); }
 $('#menuBtn').addEventListener('click', openMenu);
 function switchPlan(p) {
   if (mode === 'line') { draft = null; }
-  mode = 'pan'; sel = null; draft = null; hist.undo.length = hist.redo.length = 0;
+  mode = 'pan'; sel = null; draft = null; clearPick(); hist.undo.length = hist.redo.length = 0;
   plan = p; persist();
   popQueue.clear(); popTotal = popBusy; showPopLoad(); // 이전 계획에서 기다리던 역은 그만둔다
   for (const b of document.querySelectorAll('[data-mode]')) b.setAttribute('aria-pressed', String(b.dataset.mode === 'pan'));

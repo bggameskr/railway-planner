@@ -10,19 +10,30 @@ const lineLayers = new Map(), stationLayers = new Map();
 
 function renderLines() {
   gLines.clearLayers(); lineLayers.clear();
-  for (const l of plan.lines) {
-    const on = isSel('line', l.id);
+  for (const l of plan.lines) drawLine(l);
+  renderPick(); renderLegend(); renderTags();
+}
+function drawLine(l) {
+  const on = isSel('line', l.id), ls = [];
+  if (specView()) ls.push(...specLine(l, on));
+  else {
     const casing = L.polyline(l.pts, { pane: 'lines', color: '#fff', weight: on ? 12 : 8, opacity: .92, interactive: false });
     const body = L.polyline(l.pts, { pane: 'lines', color: l.color, weight: on ? 7 : 5, interactive: false });
-    const hit = L.polyline(l.pts, { pane: 'lines', color: '#000', opacity: 0, weight: 24, bubblingMouseEvents: false });
-    hit.on('click', e => onLineClick(l, e));
-    gLines.addLayer(casing).addLayer(body).addLayer(hit);
-    lineLayers.set(l.id, [casing, body, hit]);
+    ls.push(casing, body);
   }
+  const hit = L.polyline(l.pts, { pane: 'lines', color: '#000', opacity: 0, weight: 24, bubblingMouseEvents: false });
+  hit.on('click', e => onLineClick(l, e));
+  ls.push(hit); ls.forEach(p => gLines.addLayer(p)); lineLayers.set(l.id, ls);
 }
-/* In 선택 mode stations are hidden once the scale bar reaches 30 km; while visible they can be selected in any mode. */
+/* 끄는 동안 선로 모양만 따라가게 한다 */
+function liveLine(l) {
+  const ls = lineLayers.get(l.id); if (!ls) return;
+  if (!specView()) return ls.forEach(p => p.setLatLngs(l.pts));
+  ls.forEach(p => gLines.removeLayer(p)); drawLine(l); // 사양 보기에서는 노선이 여러 조각이라 새로 그린다
+}
+/* In 선택 and 사양 mode stations are hidden once the scale bar reaches 30 km; while visible they can be selected in any mode. */
 function stationsHidden() {
-  if (mode !== 'pan') return false;
+  if (mode !== 'pan' && mode !== 'spec') return false;
   const mpp = 40075016.686 * Math.cos(map.getCenter().lat * RAD) / (256 * 2 ** map.getZoom());
   return mpp * 100 >= 30000; // Leaflet's scale bar is 100 px wide
 }
@@ -73,7 +84,7 @@ function renderHandles() {
   if (!sel) return;
   if (sel.type === 'line' && mode === 'pan') {
     const l = getLine(sel.id); if (!l) return;
-    const live = () => (lineLayers.get(l.id) || []).forEach(p => p.setLatLngs(l.pts));
+    const live = () => liveLine(l);
     l.pts.forEach((p, i) => {
       const mk = L.marker(p, { pane: 'handles', draggable: true, keyboard: false, icon: hIcon((sel.v === i ? 'on' : '') + (stationAt(p) ? ' at' : ''), l.color, 34) });
       let before;
@@ -88,10 +99,10 @@ function renderHandles() {
       if (map.latLngToLayerPoint(a).distanceTo(map.latLngToLayerPoint(b)) < 44) continue;
       const mk = L.marker(mid, { pane: 'handles', draggable: true, keyboard: false, icon: hIcon('mid', l.color, 28) });
       let before, inserted = false;
-      mk.on('dragstart', () => { before = snapshot(); l.pts.splice(i + 1, 0, mid.slice()); inserted = true; });
+      mk.on('dragstart', () => { before = snapshot(); addPt(l, i + 1, mid.slice()); inserted = true; });
       mk.on('drag', () => { if (!inserted) return; const ll = mk.getLatLng(); l.pts[i + 1] = [ll.lat, ll.lng]; live(); });
       mk.on('dragend', () => { dragGuard = Date.now(); const ll = snapLL(mk.getLatLng(), { line: l.id }).ll; l.pts[i + 1] = [ll.lat, ll.lng]; sel.v = i + 1; commit(before); });
-      mk.on('click', () => { if (guardClick()) return; const b4 = snapshot(); l.pts.splice(i + 1, 0, mid.slice()); sel.v = i + 1; commit(b4); });
+      mk.on('click', () => { if (guardClick()) return; const b4 = snapshot(); addPt(l, i + 1, mid.slice()); sel.v = i + 1; commit(b4); });
       gHandles.addLayer(mk);
     }
   } else if (sel.type === 'station' && (mode === 'pan' || mode === 'station')) {
@@ -104,8 +115,8 @@ function renderHandles() {
       (stationLayers.get(s.id) || []).forEach(m => m.setLatLng(q));
       (catchLayers.get(s.id) || []).forEach(c => c.setLatLng(q));
       const ls = new Set(attached.map(a => a[0])); if (sn) ls.add(sn.line);
-      for (const l of new Set([...ls, ...touched])) (lineLayers.get(l.id) || []).forEach(p => p.setLatLngs(l.pts));
-      for (const l of plan.lines) (lineLayers.get(l.id) || [])[1]?.setStyle({ weight: sn && sn.line === l ? 9 : 5 });
+      for (const l of new Set([...ls, ...touched])) liveLine(l);
+      if (!specView()) for (const l of plan.lines) (lineLayers.get(l.id) || [])[1]?.setStyle({ weight: sn && sn.line === l ? 9 : 5 });
     };
     mk.on('dragstart', () => {
       before = snapshot(); attached = [];
@@ -117,7 +128,7 @@ function renderHandles() {
       dragGuard = Date.now();
       const ll = mk.getLatLng(), sn = snapStation(ll, attached), q = sn ? sn.ll : ll;
       place(q, null);
-      if (sn && sn.kind === 'segment') sn.line.pts.splice(sn.i + 1, 0, [q.lat, q.lng]);
+      if (sn && sn.kind === 'segment') addPt(sn.line, sn.i + 1, [q.lat, q.lng]);
       commit(before);
       if (sn) toast(`${sn.line.name}에 편입했어요`);
     });
@@ -207,7 +218,7 @@ function setMode(m) {
     if (d.pts.length >= 2 && d.pts.length > base) { mode = m; sel = { type: 'line', id: applyDraft(d) }; }
   }
   if (sel && !(m === 'pan' || (m === 'station' && sel.type === 'station'))) sel = null;
-  mode = m;
+  mode = m; if (prev !== 'spec' || m !== 'spec') clearPick();
   if (m === 'line' && !draft) draft = { pts: [], ext: null };
   map.doubleClickZoom[m === 'pan' ? 'enable' : 'disable']();
   mapEl.classList.toggle('drawing', m !== 'pan');
@@ -255,7 +266,7 @@ function addStation(latlng) {
   const sn = snapLL(latlng, { segments: true });
   if (sn.kind === 'station') { sel = { type: 'station', id: sn.s.id }; renderAll(); return; }
   const b = snapshot(), ll = sn.ll;
-  if (sn.kind === 'segment') sn.line.pts.splice(sn.i + 1, 0, [ll.lat, ll.lng]);
+  if (sn.kind === 'segment') addPt(sn.line, sn.i + 1, [ll.lat, ll.lng]);
   const s = { id: uid(), name: nextStationName(), lat: ll.lat, lng: ll.lng };
   setFolder(s, placeFolder()?.id); plan.placed = { id: s.id, folder: s.folder };
   plan.stations.push(s); sel = { type: 'station', id: s.id }; commit(b);
@@ -263,16 +274,19 @@ function addStation(latlng) {
 function onLineClick(l, e) {
   if (mode === 'line') return addDraftPoint(snapLL(e.latlng, { segments: true }).ll);
   if (mode === 'station') return addStation(e.latlng);
+  if (mode === 'spec') return specTap(e.latlng);
   sel = { type: 'line', id: l.id, v: null }; renderAll();
 }
 function onStationClick(s, e) {
   if (mode === 'line') return addDraftPoint(L.latLng(s.lat, s.lng));
+  if (mode === 'spec') return specTap(e.latlng);
   sel = { type: 'station', id: s.id }; renderAll();
 }
 map.on('click', e => {
   if (guardClick()) return;
   if (mode === 'line') addDraftPoint(snapLL(e.latlng).ll);
   else if (mode === 'station') addStation(e.latlng);
+  else if (mode === 'spec') specTap(e.latlng);
   else if (sel) { sel = null; renderAll(); }
 });
 map.on('dblclick', () => {

@@ -23,10 +23,16 @@ function toGeoJSON(p) {
   return {
     type: 'FeatureCollection', nimbyPlanner: { version: 1, name: p.name, view: p.view, ...(lf.length ? { folders: packFolders(lf) } : {}), ...(sf.length ? { stationFolders: packFolders(sf) } : {}) },
     features: [
-      ...p.lines.map(l => ({ type: 'Feature', properties: { kind: 'line', name: l.name, color: l.color, stroke: l.color, 'stroke-width': 4, length_m: Math.round(lineLen(l.pts)), ...inFolder(lf, l) }, geometry: { type: 'LineString', coordinates: l.pts.map(q => [r5(q[1]), r5(q[0])]) } })),
+      ...p.lines.map(l => ({ type: 'Feature', properties: { kind: 'line', name: l.name, color: l.color, stroke: l.color, 'stroke-width': 4, length_m: Math.round(lineLen(l.pts)), ...(l.spec ? { segment_specs: packSpec(l) } : {}), ...inFolder(lf, l) }, geometry: { type: 'LineString', coordinates: l.pts.map(q => [r5(q[1]), r5(q[0])]) } })),
       ...p.stations.map(s => ({ type: 'Feature', properties: { kind: 'station', name: s.name, radius_m: CATCH_R, ...(popReady(s) ? { population_2_5km: s.pop } : {}), ...inFolder(sf, s) }, geometry: { type: 'Point', coordinates: [r5(s.lng), r5(s.lat)] } }))
     ]
   };
+}
+/* 구간 사양을 같은 값끼리 묶은 [구간 수, 선로 수, 최고속도, 상태]. 정하지 않은 값은 0, 상태만 -1 */
+const packSpec = l => runsOf(l).map(({ a, b, s }) => [b - a, s.n || 0, s.v || 0, s.b ?? -1]);
+function unpackSpec(l, runs) {
+  if (!Array.isArray(runs) || runs.some(r => !Array.isArray(r) || !Number.isInteger(r[0]) || r[0] < 1) || runs.reduce((n, r) => n + r[0], 0) !== l.pts.length - 1) return; // 구간 수가 맞지 않으면 엉뚱한 곳에 붙으니 쓰지 않는다
+  putSpec(l, runs.flatMap(([k, n, v, b]) => Array.from({ length: k }, () => cleanSpec({ n, v, b }))));
 }
 const okLL = c => Array.isArray(c) && isFinite(c[0]) && isFinite(c[1]) && Math.abs(c[1]) <= 90 && Math.abs(c[0]) <= 180;
 function fromGeoJSON(gj, fallback) {
@@ -43,6 +49,7 @@ function fromGeoJSON(gj, fallback) {
     if (pts.length < 2) return;
     const c = pr.color || pr.stroke;
     p.lines.push({ id: uid(), name: String(pr.name || (p.lines.length + 1) + '호선').slice(0, 40), color: okColor(c) ? c.toLowerCase() : COLORS[p.lines.length % COLORS.length], pts, ...toFolder('line', pr) });
+    unpackSpec(p.lines[p.lines.length - 1], pr.segment_specs);
   };
   for (const f of feats) {
     const g = f && f.geometry, pr = (f && f.properties) || {};
@@ -73,7 +80,7 @@ const b64u = bytes => { let s = ''; for (let i = 0; i < bytes.length; i += 0x800
 const unb64u = str => { const s = atob(str.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((str.length + 3) % 4)); const u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; };
 async function encodePlan(p) {
   const lf = folderTree(p, 'line'), sf = folderTree(p, 'station'), at = (fs, o) => fs.findIndex(f => f.id === o.folder);
-  const json = JSON.stringify({ v: 1, n: p.name, w: p.view ? [p.view.lat, p.view.lng, p.view.z] : null, l: p.lines.map(l => [l.name, l.color, l.pts.map(q => [r5(q[0]), r5(q[1])]), ...(at(lf, l) >= 0 ? [at(lf, l)] : [])]), s: p.stations.map(s => [s.name, r5(s.lat), r5(s.lng), ...(at(sf, s) >= 0 ? [0, at(sf, s)] : [])]), ...(lf.length ? { f: packFolders(lf) } : {}), ...(sf.length ? { g: packFolders(sf) } : {}) }); // 역의 4번째 칸은 옛 링크의 반경 자리라 0으로 비워 둔다
+  const json = JSON.stringify({ v: 1, n: p.name, w: p.view ? [p.view.lat, p.view.lng, p.view.z] : null, l: p.lines.map(l => [l.name, l.color, l.pts.map(q => [r5(q[0]), r5(q[1])]), ...(l.spec ? [at(lf, l), packSpec(l)] : at(lf, l) >= 0 ? [at(lf, l)] : [])]), s: p.stations.map(s => [s.name, r5(s.lat), r5(s.lng), ...(at(sf, s) >= 0 ? [0, at(sf, s)] : [])]), ...(lf.length ? { f: packFolders(lf) } : {}), ...(sf.length ? { g: packFolders(sf) } : {}) }); // 선로의 4번째 칸(폴더 번호)은 사양이 있는데 폴더가 없으면 -1, 5번째 칸은 구간 사양. 역의 4번째 칸은 옛 링크의 반경 자리라 0으로 비워 둔다
   const raw = new TextEncoder().encode(json);
   if (window.CompressionStream) {
     try { const buf = await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer(); return 'z' + b64u(new Uint8Array(buf)); } catch {}
@@ -85,7 +92,7 @@ async function decodePlan(str) {
   if (str[0] === 'z') bytes = new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
   const d = JSON.parse(new TextDecoder().decode(bytes));
   const gj = { type: 'FeatureCollection', nimbyPlanner: { name: d.n, view: d.w ? { lat: d.w[0], lng: d.w[1], z: d.w[2] } : null, folders: d.f, stationFolders: d.g }, features: [
-    ...(d.l || []).map(l => ({ type: 'Feature', properties: { name: l[0], color: l[1], folder_index: l[3] }, geometry: { type: 'LineString', coordinates: (l[2] || []).map(q => [q[1], q[0]]) } })),
+    ...(d.l || []).map(l => ({ type: 'Feature', properties: { name: l[0], color: l[1], folder_index: l[3], segment_specs: l[4] }, geometry: { type: 'LineString', coordinates: (l[2] || []).map(q => [q[1], q[0]]) } })),
     ...(d.s || []).map(s => ({ type: 'Feature', properties: { name: s[0], ...(s[3] ? { radius_m: s[3], radius_custom: true } : {}), folder_index: s[4] }, geometry: { type: 'Point', coordinates: [s[2], s[1]] } }))] };
   return fromGeoJSON(gj, '공유받은 계획');
 }
@@ -136,6 +143,7 @@ document.addEventListener('keydown', e => {
     if (!modal.hidden) return closeModal();
     if (typing) return e.target.blur();
     if (mode === 'line') return cancelDraft();
+    if (mode === 'spec') { if (!boxing && !specSel.size) return setMode('pan'); boxing ? setBoxing(false) : clearPick(); return pickChanged(); }
     if (sel) { sel = null; renderAll(); }
     return;
   }
@@ -149,7 +157,7 @@ document.addEventListener('keydown', e => {
     const act = sel.type === 'line' ? (sel.v != null ? 'delpt' : 'delline') : 'delst';
     sheet.querySelector(`[data-act=${act}]`)?.click();
   }
-  else if (!e.ctrlKey && !e.metaKey && !e.altKey && ['1', '2', '3'].includes(e.key)) setMode(['pan', 'station', 'line'][+e.key - 1]);
+  else if (!e.ctrlKey && !e.metaKey && !e.altKey && ['1', '2', '3', '4'].includes(e.key)) setMode(['pan', 'station', 'line', 'spec'][+e.key - 1]);
 });
 addEventListener('resize', debounce(() => {
   if (!sel || sel.type !== 'line') return;

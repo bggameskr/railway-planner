@@ -12,6 +12,7 @@ const DEFAULTS = {
   terrain: { on: true, opacity: 0.5, mode: 'slope', slopeMax: 30, min: 0, max: 150, contour: 20, shade: 0.5 },
   pop: { on: true, opacity: 0.8, max: 30000 },
   catchment: { on: true },
+  line: { by: 'color' }, // 선로 색: 'color'(노선 색) | 'speed'(최고속도)
   ver: 4
 };
 function deepMerge(base, over) {
@@ -64,10 +65,11 @@ function commitQuiet(before) {
   hist.redo.length = 0; save(); renderLines(); renderStations(); updateUndo();
 }
 function restore(s) {
-  const d = JSON.parse(s); plan.lines = d.lines; plan.stations = d.stations;
+  const d = JSON.parse(s), was = new Map(plan.lines.map(l => [l.id, l])); plan.lines = d.lines; plan.stations = d.stations;
   if (d.folders) plan.folders = d.folders; else delete plan.folders;
   if (sel && !(sel.type === 'line' ? getLine(sel.id) : getStation(sel.id))) sel = null;
   if (sel && sel.type === 'line' && sel.v != null && sel.v >= getLine(sel.id).pts.length) sel.v = null;
+  for (const id of [...specSel.keys()]) if (JSON.stringify(getLine(id)?.pts) !== JSON.stringify(was.get(id)?.pts)) specSel.delete(id); // 점이 달라지면 고른 구간의 번호가 맞지 않는다
   save(); renderAll(); refreshList();
 }
 function undo() {
@@ -78,6 +80,29 @@ function redo() { if (mode === 'line' || !hist.redo.length) return; hist.undo.pu
 
 const getLine = id => plan.lines.find(l => l.id === id);
 const getStation = id => plan.stations.find(s => s.id === id);
+/* 구간 사양: 선로의 spec은 점과 점 사이마다 { n?: 선로 수, v?: 최고속도 km/h, b?: 1 지어짐 | 0 계획 } 또는 빈 칸이고, i번째 칸이 pts[i]와 pts[i+1] 사이다.
+   spec도, 그 안의 칸과 값도 모두 없을 수 있다(미지정). 점의 번호가 달라지는 일은 꼭 addPt, delPt, flipLine으로 해야 사양이 밀리지 않는다 */
+const NO_SPEC = Object.freeze({});
+const specAt = (l, i) => l.spec?.[i] || NO_SPEC;
+function cleanSpec(s) {
+  const o = {};
+  if (Number.isInteger(s?.n) && s.n >= 1 && s.n <= 99) o.n = s.n;
+  if (Number.isInteger(s?.v) && s.v >= 1 && s.v <= 999) o.v = s.v;
+  if (s?.b === 0 || s?.b === 1) o.b = s.b;
+  return Object.keys(o).length ? o : null;
+}
+const fullSpec = l => Array.from({ length: l.pts.length - 1 }, (_, i) => l.spec?.[i] || null);
+function putSpec(l, list) { if (list.some(Boolean)) l.spec = list; else delete l.spec; }
+function setSpec(l, i, change) { const list = l.spec?.length === l.pts.length - 1 ? l.spec : fullSpec(l); list[i] = cleanSpec({ ...list[i], ...change }); putSpec(l, list); }
+/* 구간 안에 점을 더하면 나뉜 두 구간이 같은 사양을 갖는다 */
+function addPt(l, i, p) { const list = l.spec && fullSpec(l); l.pts.splice(i, 0, p); if (list) { list.splice(i, 0, list[i - 1] && { ...list[i - 1] }); putSpec(l, list); } }
+/* 점을 지우면 합쳐진 구간은 더 길던 쪽의 사양을 갖는다 */
+function delPt(l, i) {
+  const list = l.spec && fullSpec(l), p = l.pts, inner = i > 0 && i < p.length - 1;
+  if (list) { const keep = inner && hav(p[i - 1], p[i]) >= hav(p[i], p[i + 1]) ? list[i - 1] : list[i]; inner ? list.splice(i - 1, 2, keep) : list.splice(i ? i - 1 : 0, 1); }
+  p.splice(i, 1); if (list) putSpec(l, list);
+}
+function flipLine(l) { const list = l.spec && fullSpec(l); l.pts.reverse(); if (list) l.spec = list.reverse(); }
 /* 폴더: plan.folders [{ id, name, kind?, parent? }]와 선로·역의 folder(폴더 id). 모두 없을 수 있고, kind가 없으면 선로 폴더, parent(상위 폴더 id)가 없으면 맨 위 폴더다.
    접은 폴더는 plan.shut에 둔다(되돌리기 대상 아님). */
 const kindOf = f => f.kind === 'station' ? 'station' : 'line';
