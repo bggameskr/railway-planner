@@ -286,7 +286,7 @@ map.on('click', e => {
   if (guardClick()) return;
   if (mode === 'line') addDraftPoint(snapLL(e.latlng).ll);
   else if (mode === 'station') addStation(e.latlng);
-  else if (mode === 'spec') specTap(e.latlng);
+  else if (mode === 'spec') specTap(e.latlng, true);
   else if (sel) { sel = null; renderAll(); }
 });
 map.on('dblclick', () => {

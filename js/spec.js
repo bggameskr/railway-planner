@@ -100,8 +100,8 @@ function renderPick() {
   }
 }
 function pickChanged() { renderPick(); renderSheet(); }
-/* 누른 곳에서 가장 가까운 구간. 겹쳐 있으면 위에 그려진 노선을 고른다 */
-function specTap(ll) {
+/* 누른 곳에서 가장 가까운 구간. 겹쳐 있으면 위에 그려진 노선을 고른다. 선로도 역도 없는 빈 곳(empty)이면 선택을 모두 푼다 */
+function specTap(ll, empty) {
   if (guardClick()) return;
   const P = map.latLngToLayerPoint(ll); let best = null, bd = 18;
   for (const l of plan.lines) {
@@ -111,7 +111,7 @@ function specTap(ll) {
       if (best && best.l === l ? d < bd : d <= bd) { bd = d; best = { l, i }; }
     }
   }
-  if (!best) return;
+  if (!best) { if (empty && specSel.size) { clearPick(); pickChanged(); } return; }
   const [a, b] = unitAt(best.l, best.i), set = specSel.get(best.l.id); let all = !!set;
   for (let i = a; all && i < b; i++) all = set.has(i);
   pickSegs(best.l, a, b, !all); pickChanged();
