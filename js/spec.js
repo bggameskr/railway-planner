@@ -75,7 +75,7 @@ map.on('moveend', renderTags);
 /* ---------- 구간 고르기 ---------- */
 const specSel = new Map(); // 노선 id → 고른 구간 번호(Set). 점의 번호가 바뀌면 그 노선은 뺀다(store.js의 restore)
 let specUnit = 'st', boxing = false;
-const UNIT = { st: '역간', pt: '점 사이', line: '노선 전체' };
+const UNIT = { pt: '점 사이', st: '역간', line: '노선 전체' };
 const gPick = L.layerGroup().addTo(map);
 /* 구간 i가 든 단위의 [시작 점, 끝 점] */
 function unitAt(l, i) {
